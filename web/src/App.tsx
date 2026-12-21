@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TIMEFRAME_SECONDS, type NewsEvent, type BacktestResult, type Candle, type IndicatorResult, type IndicatorSpec, type Timeframe, type Trade } from "@chartlab/contract";
 import { api, type SymbolEntry } from "./api.js";
 import { Chart } from "./Chart.js";
@@ -25,6 +25,7 @@ export function App() {
   const [symbol, setSymbol] = useState<string>("");
   const [tf, setTf] = useState<Timeframe>("H1");
   const [candles, setCandles] = useState<Candle[]>([]);
+  const [resetKey, setResetKey] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [specs, setSpecs] = useState<IndicatorSpec[]>([
     { id: "ema20", kind: "EMA", period: 20, color: "#f0b90b" },
@@ -76,13 +77,13 @@ export function App() {
   const rp = replay.s;
   const [pendingStart, setPendingStart] = useState<number | null>(null);
   useEffect(() => { if (pendingStart !== null) { replay.start(pendingStart); setPendingStart(null); } }, [candles, pendingStart]); // eslint-disable-line react-hooks/exhaustive-deps
-  const shownCandles = rp.active ? candles.slice(0, rp.cut + 1) : candles;
+  const shownCandles = useMemo(() => (rp.active ? candles.slice(0, rp.cut + 1) : candles), [rp.active, rp.cut, candles]);
   const orderLines = rp.pos ? [
     { id: "entry", price: rp.pos.entryPrice, color: "#9aa0ac", label: `${rp.pos.side === "long" ? "Long" : "Short"} entry`, draggable: false },
     { id: "sl", price: rp.pos.sl, color: "#ef5350", label: "SL · drag", draggable: true },
     ...(rp.pos.tp !== null ? [{ id: "tp", price: rp.pos.tp, color: "#26a69a", label: "TP · drag", draggable: true }] : []),
   ] : [];
-  const visibleSpecs = specs.filter((s) => !hidden.has(s.id));
+  const visibleSpecs = useMemo(() => specs.filter((s) => !hidden.has(s.id)), [specs, hidden]);
 
   const loadSymbols = useCallback(async () => {
     try {
@@ -100,6 +101,7 @@ export function App() {
   const loadCandles = useCallback(async (to?: number) => {
     if (!symbol) return [];
     const r = await api.candles(symbol, tf, PAGE, to);
+    setResetKey((k) => k + 1);
     setCandles(r.candles);
     setHasMore(r.hasMore);
     return r.candles;
@@ -175,6 +177,7 @@ export function App() {
     const end = pageEnd(page.start, page.unit);
     const limit = Math.ceil((end - page.start) / TIMEFRAME_SECONDS[tf]) + 10;
     api.candles(symbol, tf, limit, end - 1).then((r) => {
+      setResetKey((k) => k + 1);
       setCandles(r.candles.filter((c) => c.time >= page.start && c.time < end));
       setHasMore(false);
       setFitSeq((n) => n + 1);
@@ -261,7 +264,7 @@ export function App() {
           {layout > 1 && <div className="pane-head main-label" title="The top bar controls this chart">{symbol} {tf}</div>}
           {symbols.length === 0
             ? <div className="empty">No market data yet. Click <b>Import data</b> to load a CSV.</div>
-            : <Chart onReplayPick={(t) => { setTool("cursor"); replay.start(t); }} fitSeq={page ? fitSeq : 0} candles={shownCandles} replaying={rp.active} orderLines={orderLines} onOrderLine={replay.moveLine} indicators={indicators} specs={visibleSpecs}
+            : <Chart onReplayPick={(t) => { setTool("cursor"); replay.start(t); }} fitSeq={page ? fitSeq : 0} resetKey={resetKey} candles={shownCandles} replaying={rp.active} orderLines={orderLines} onOrderLine={replay.moveLine} indicators={indicators} specs={visibleSpecs}
                 news={news} tool={tool} drawings={drawings} barSeconds={TIMEFRAME_SECONDS[tf]} selectedDrawing={selDrawing} onSelectDrawing={(id) => { setSelDrawing(id); if (id) setSelectedSpec(null); }}
                 onCreateDrawing={(d) => { setDrawings((ds) => [...ds, d]); setTool("cursor"); setSelDrawing(d.id); setSelectedSpec(null); }}
                 onChangeDrawing={(d) => setDrawings((ds) => ds.map((x) => (x.id === d.id ? d : x)))} trades={rp.active ? rp.trades : result && result.request.symbol === symbol && result.request.timeframe === tf ? result.trades : []}

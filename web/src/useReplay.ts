@@ -15,6 +15,18 @@ export function useReplay(candles: Candle[], costs: ManualCosts, needMore: () =>
   const [s, setS] = useState<ReplayState>({ active: false, cut: 0, playing: false, speed: 2, pos: null, trades: [], balance: START_BALANCE });
   const cRef = useRef(candles); cRef.current = candles;
   const costRef = useRef(costs); costRef.current = costs;
+  // Replay keeps its place by time: when older bars are added on the left, every index moves right by that many.
+  const first = candles[0]?.time;
+  const prevFirst = useRef(first);
+  let shift = 0;
+  if (prevFirst.current !== undefined && first !== undefined && first < prevFirst.current) {
+    const i = candles.findIndex((c) => c.time === prevFirst.current);
+    if (i > 0) shift = i;
+  }
+  useEffect(() => {
+    if (shift) setS((r) => ({ ...r, cut: r.cut + shift, pos: r.pos ? { ...r.pos, entryIndex: r.pos.entryIndex + shift } : null }));
+    prevFirst.current = first;
+  }, [first]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = useCallback((fromTime?: number) => {
     const cs = cRef.current;
@@ -73,7 +85,7 @@ export function useReplay(candles: Candle[], costs: ManualCosts, needMore: () =>
   const bar = candles[s.cut];
   const live = s.pos && bar ? openR(s.pos, bar, costs) : 0;
   return {
-    s, start, stop, step, advance, order, closeNow, moveLine, openRNow: live,
+    s: shift ? { ...s, cut: s.cut + shift } : s, start, stop, step, advance, order, closeNow, moveLine, openRNow: live,
     setPlaying: (p: boolean) => setS((r) => ({ ...r, playing: p })),
     setSpeed: (v: number) => setS((r) => ({ ...r, speed: v })),
   };

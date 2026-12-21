@@ -33,13 +33,15 @@ interface Props {
   replaying?: boolean;
   /** When this changes (and is not 0), show every bar. */
   fitSeq?: number;
+  /** Changes only when the app loads a fresh set of bars (symbol, timeframe, Latest, Go to): the one time the view resets. */
+  resetKey?: number;
   onReplayPick?: (time: number) => void;
   news: NewsEvent[];
 }
 
 const ts = (t: number) => t as UTCTimestamp;
 
-export function Chart({ candles, indicators, specs, trades, selectedTrade, onNeedOlder, focus, tool, drawings, onCreateDrawing, onChangeDrawing, selectedDrawing, onSelectDrawing, barSeconds, news, orderLines, onOrderLine, replaying, fitSeq = 0, onReplayPick }: Props) {
+export function Chart({ candles, indicators, specs, trades, selectedTrade, onNeedOlder, focus, tool, drawings, onCreateDrawing, onChangeDrawing, selectedDrawing, onSelectDrawing, barSeconds, news, orderLines, onOrderLine, replaying, fitSeq = 0, resetKey = 0, onReplayPick }: Props) {
   const newsLayer = useRef<HTMLDivElement>(null);
   const newsRef = useRef<{ news: NewsEvent[]; candles: Candle[] }>({ news, candles });
   newsRef.current = { news, candles };
@@ -154,6 +156,7 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
     return () => { el.removeEventListener("mousedown", onDown); el.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); chart.remove(); chartRef.current = null; candleRef.current = null; setReady(null); lineRefs.current = []; priceLines.current = []; markersRef.current = null; };
   }, []);
 
+  const lastReset = useRef(-1);
   // Candles. Keeps the view steady when older bars are added on the left.
   useEffect(() => {
     const chart = chartRef.current, series = candleRef.current;
@@ -167,8 +170,9 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
     const newFirst = candles[0]?.time ?? null;
     const prepended = prevFirst !== null && newFirst !== null && newFirst < prevFirst && candles[candles.length - 1]?.time === lastTime.current;
     const appended = prevFirst !== null && newFirst === prevFirst && lastTime.current !== null && (candles[candles.length - 1]?.time ?? 0) > lastTime.current;
-    if (prepended && range) chart.timeScale().setVisibleRange(range);
-    else if (appended && replaying) { /* leave the view alone; the chart follows the new bar if it was at the right edge */ }
+    const fresh = resetKey !== lastReset.current;
+    lastReset.current = resetKey;
+    if (!fresh && prevFirst !== null && range) { if (prepended || !appended || !replaying) chart.timeScale().setVisibleRange(range); }
     else if (candles.length) {
       // New symbol, timeframe or jump: show the latest bars and fit prices again.
       chart.priceScale("right").applyOptions({ autoScale: true });
@@ -182,6 +186,8 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
+    // Rebuilding the lines must never move the view the user scrolled to.
+    const keep = chart.timeScale().getVisibleLogicalRange();
     for (const s of lineRefs.current) chart.removeSeries(s);
     lineRefs.current = [];
     let pane = 0;
@@ -205,6 +211,7 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
     // Drop panes left over from removed indicators.
     const panes = chart.panes();
     for (let i = panes.length - 1; i > pane; i--) chart.removePane(i);
+    if (keep) chart.timeScale().setVisibleLogicalRange(keep);
   }, [indicators, specs, candles]);
 
   // Trade markers for bars currently loaded.

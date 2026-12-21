@@ -241,7 +241,7 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
     const pct = (p: number) => `${(((p - d.entry.price) / d.entry.price) * 100).toFixed(2)}%`;
     const tag = (cx: number, cy: number, text: string, fill: string) => {
       const tw = text.length * 6.4 + 14;
-      return <g transform={`translate(${cx},${cy})`} pointerEvents="none">
+      return <g transform={`translate(${cx},${cy})`} style={{ cursor: "move" }} onPointerDown={body}>
         <rect x={-tw / 2} y={-10} width={tw} height={20} rx={4} fill={fill} />
         <text x={0} y={4} textAnchor="middle" className="pos-label">{text}</text>
       </g>;
@@ -249,7 +249,7 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
     const cx = x1 + w / 2;
     const outTxt = outcome === "tp" ? `  ·  hit +${rr.toFixed(2)}R` : outcome === "sl" ? "  ·  stopped −1R" : "";
     const edge = (y: number, end: "sl" | "tp" | "entry", cursor: string) =>
-      <rect x={x1} y={y - 5} width={w} height={10} fill="transparent" style={{ cursor, pointerEvents: "all" }}
+      <rect x={x1 - 8} y={y - 6} width={w + 16} height={12} fill="transparent" style={{ cursor, pointerEvents: "all" }}
         onPointerDown={(e) => { onSelect(d.id); startHandle(e, d, end); }} />;
     return (
       <g className="draw-obj" onPointerEnter={() => setHoverId(d.id)} onPointerLeave={() => setHoverId((h) => (h === d.id ? null : h))}>
@@ -263,7 +263,7 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
         {edge(yt, "tp", "ns-resize")}
         {edge(ys, "sl", "ns-resize")}
         {edge(ye, "entry", "ns-resize")}
-        <rect x={x1 + w - 5} y={Math.min(yt, ys)} width={10} height={Math.abs(yt - ys)} fill="transparent" style={{ cursor: "ew-resize", pointerEvents: "all" }}
+        <rect x={x1 + w - 7} y={Math.min(yt, ys)} width={14} height={Math.abs(yt - ys)} fill="transparent" style={{ cursor: "ew-resize", pointerEvents: "all" }}
           onPointerDown={(e) => { onSelect(d.id); startHandle(e, d, "w"); }} />
         {show && <>
           {tag(cx, yt + (long ? -14 : 14), `Target ${prec(d.tp)}  (${pct(d.tp)})`, "#1f8c7f")}
@@ -271,10 +271,10 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
           {tag(cx, ye + (long ? 14 : -14), `${long ? "Long" : "Short"}  R:R ${rr.toFixed(2)}${outTxt}`, "#2a2f3a")}
         </>}
         {sel && <>
-          <circle cx={x1} cy={yt} r={5.5} className="handle" pointerEvents="none" />
-          <circle cx={x1} cy={ys} r={5.5} className="handle" pointerEvents="none" />
-          <circle cx={x1} cy={ye} r={5.5} className="handle" pointerEvents="none" />
-          <circle cx={x1 + w} cy={ye} r={5.5} className="handle" pointerEvents="none" />
+          <circle cx={x1} cy={yt} r={6} className="handle" onPointerDown={(e) => startHandle(e, d, "tp")} style={{ cursor: "ns-resize" }} />
+          <circle cx={x1} cy={ys} r={6} className="handle" onPointerDown={(e) => startHandle(e, d, "sl")} style={{ cursor: "ns-resize" }} />
+          <circle cx={x1} cy={ye} r={6} className="handle" onPointerDown={(e) => startHandle(e, d, "entry")} style={{ cursor: "ns-resize" }} />
+          <circle cx={x1 + w} cy={ye} r={6} className="handle" onPointerDown={(e) => startHandle(e, d, "w")} style={{ cursor: "ew-resize" }} />
         </>}
       </g>
     );
