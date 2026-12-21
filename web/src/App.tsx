@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TIMEFRAME_SECONDS, type NewsEvent, type BacktestResult, type Candle, type IndicatorResult, type IndicatorSpec, type Timeframe, type Trade } from "@chartlab/contract";
 import { api, type SymbolEntry } from "./api.js";
-import { Chart, type Drawing } from "./Chart.js";
+import { Chart } from "./Chart.js";
+import type { Drawing } from "./drawings.js";
+import { DrawingProps } from "./DrawingProps.js";
 import { ToolRail, type Tool } from "./ToolRail.js";
 import { IndicatorPicker } from "./IndicatorPicker.js";
 import { PropertiesPanel } from "./PropertiesPanel.js";
@@ -41,6 +43,9 @@ export function App() {
   const [showNews, setShowNews] = useState(true);
   const loadingOlder = useRef(false);
   const drawings = drawingsBySymbol[symbol] ?? [];
+  const [selDrawing, setSelDrawing] = useState<string | null>(null);
+  const setDrawings = useCallback((f: (d: Drawing[]) => Drawing[]) => setDrawingsBySymbol((all) => ({ ...all, [symbol]: f(all[symbol] ?? []) })), [symbol]);
+  const deleteDrawing = useCallback((id: string | null) => { if (id) { setDrawings((ds) => ds.filter((x) => x.id !== id)); setSelDrawing(null); } }, [setDrawings]);
   const visibleSpecs = specs.filter((s) => !hidden.has(s.id));
 
   const loadSymbols = useCallback(async () => {
@@ -83,6 +88,8 @@ export function App() {
     if (n && window.confirm(`Remove all ${n} drawing${n > 1 ? "s" : ""} from ${symbol}?`)) setDrawingsBySymbol((d) => ({ ...d, [symbol]: [] }));
   }, [drawingsBySymbol, symbol]);
 
+  const selRef = useRef(selDrawing);
+  selRef.current = selDrawing;
   // Keyboard shortcuts (ignored while typing in a box).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -91,14 +98,16 @@ export function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undoDrawing(); return; }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
-      if (k === "escape" || k === "v") setTool("cursor");
+      if ((k === "delete" || k === "backspace") && selRef.current) { e.preventDefault(); deleteDrawing(selRef.current); return; }
+      if (k === "escape") { setTool("cursor"); setSelDrawing(null); }
+      else if (k === "v") setTool("cursor");
       else if (k === "h") setTool("hline");
       else if (k === "t") setTool("trend");
       else if (k === "n") setShowNews((s) => !s);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undoDrawing]);
+  }, [undoDrawing, deleteDrawing]);
 
   // News for the loaded bars.
   useEffect(() => {
@@ -169,7 +178,7 @@ export function App() {
       <main className="main">
         <ToolRail tool={tool} onTool={setTool} drawings={drawings.length}
           onClearDrawings={clearDrawings} onUndo={undoDrawing}
-          specs={specs} selectedId={selectedSpec} onSelect={setSelectedSpec} hidden={hidden}
+          specs={specs} selectedId={selectedSpec} onSelect={(id) => { setSelectedSpec(id); setSelDrawing(null); }} hidden={hidden}
           onToggleHidden={(id) => setHidden((h) => { const n = new Set(h); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
           expanded={railWide} onToggleExpanded={() => setRailWide(!railWide)}
           showNews={showNews} onToggleNews={() => setShowNews(!showNews)} />
@@ -177,13 +186,17 @@ export function App() {
           {symbols.length === 0
             ? <div className="empty">No market data yet. Click <b>Import data</b> to load a CSV.</div>
             : <Chart candles={candles} indicators={indicators} specs={visibleSpecs}
-                news={news} tool={tool} drawings={drawings} onAddDrawing={(d) => { setDrawingsBySymbol((all) => ({ ...all, [symbol]: [...(all[symbol] ?? []), d] })); setTool("cursor"); }} trades={result && result.request.symbol === symbol && result.request.timeframe === tf ? result.trades : []}
+                news={news} tool={tool} drawings={drawings} barSeconds={TIMEFRAME_SECONDS[tf]} selectedDrawing={selDrawing} onSelectDrawing={(id) => { setSelDrawing(id); if (id) setSelectedSpec(null); }}
+                onCreateDrawing={(d) => { setDrawings((ds) => [...ds, d]); setTool("cursor"); setSelDrawing(d.id); setSelectedSpec(null); }}
+                onChangeDrawing={(d) => setDrawings((ds) => ds.map((x) => (x.id === d.id ? d : x)))} trades={result && result.request.symbol === symbol && result.request.timeframe === tf ? result.trades : []}
                 selectedTrade={selected} onNeedOlder={loadOlder} focus={focus} />}
         </section>
         <aside className="side">
-          <PropertiesPanel spec={specs.find((s) => s.id === selectedSpec) ?? null}
+          {drawings.find((d) => d.id === selDrawing)
+            ? <DrawingProps d={drawings.find((d) => d.id === selDrawing)!} onChange={(d) => setDrawings((ds) => ds.map((x) => (x.id === d.id ? d : x)))} onDelete={() => deleteDrawing(selDrawing)} />
+            : <PropertiesPanel spec={specs.find((s) => s.id === selectedSpec) ?? null}
             onChange={(s) => setSpecs((all) => all.map((x) => (x.id === s.id ? s : x)))}
-            onRemove={() => { setSpecs((all) => all.filter((x) => x.id !== selectedSpec)); setSelectedSpec(null); }} />
+            onRemove={() => { setSpecs((all) => all.filter((x) => x.id !== selectedSpec)); setSelectedSpec(null); }} />}
           <BacktestPanel symbol={symbol} lastPrice={candles[candles.length - 1]?.close ?? null} timeframe={tf} onResult={onResult} onError={setError} />
         </aside>
       </main>

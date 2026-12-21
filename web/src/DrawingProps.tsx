@@ -1,0 +1,32 @@
+import { drawingName, type Drawing, type LineStyleName } from "./drawings.js";
+
+const COLORS = ["#e6eef6", "#f0b90b", "#2962ff", "#26a69a", "#ef5350", "#ab47bc", "#ff9800"];
+
+/** Right-hand settings for the selected drawing. */
+export function DrawingProps({ d, onChange, onDelete }: { d: Drawing; onChange: (d: Drawing) => void; onDelete: () => void }) {
+  return (
+    <div className="panel">
+      <h3>Properties</h3>
+      <div className="prop-title"><span className="swatch" style={{ background: d.color }} />{drawingName(d)}</div>
+      <p className="hint">Drag the line to move it, drag a round handle to reshape it. Delete key removes it.</p>
+      <label>Colour</label>
+      <div className="color-row">
+        {COLORS.map((c) => <button key={c} className={`color-dot ${c === d.color ? "on" : ""}`} style={{ background: c }} onClick={() => onChange({ ...d, color: c })} aria-label={c} />)}
+        <input type="color" value={d.color} onChange={(e) => onChange({ ...d, color: e.target.value })} />
+      </div>
+      <div className="grid2">
+        <div><label>Width</label>
+          <select value={d.width} onChange={(e) => onChange({ ...d, width: Number(e.target.value) })}>
+            {[1, 2, 3, 4].map((w) => <option key={w} value={w}>{w}px</option>)}
+          </select></div>
+        <div><label>Style</label>
+          <select value={d.style} onChange={(e) => onChange({ ...d, style: e.target.value as LineStyleName })}>
+            <option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option>
+          </select></div>
+      </div>
+      {d.type === "hline" && <><label>Price</label>
+        <input type="number" step="any" value={d.price} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) onChange({ ...d, price: v }); }} /></>}
+      <button className="danger" onClick={onDelete}>Delete drawing</button>
+    </div>
+  );
+}
