@@ -32,6 +32,8 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
+  const [wide, setWide] = useState(false);
+  const toggleFull = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen(); };
   const [showPicker, setShowPicker] = useState(false);
   const [selectedSpec, setSelectedSpec] = useState<string | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -104,6 +106,8 @@ export function App() {
       else if (k === "h") setTool("hline");
       else if (k === "t") setTool("trend");
       else if (k === "n") setShowNews((s) => !s);
+      else if (k === "w") setWide((w) => !w);
+      else if (k === "f") toggleFull();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -169,13 +173,15 @@ export function App() {
           <svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 8-9" /></svg>Indicators
         </button>
         <span className="spacer" />
+        <button className={wide ? "on" : ""} title="Widescreen: hide the side panels (W)" onClick={() => setWide((w) => !w)}>{wide ? "Exit widescreen" : "Widescreen"}</button>
+        <button title="Full screen (F)" onClick={toggleFull}>⛶</button>
         <button className="about-btn" onClick={() => setShowAbout(true)}>About</button>
         <button onClick={() => setShowImport(true)}>Import data</button>
       </header>
 
       {error && <div className="error" onClick={() => setError(null)}>{error} <span>(click to close)</span></div>}
 
-      <main className="main">
+      <main className={`main ${wide ? "wide-chart" : ""}`}>
         <ToolRail tool={tool} onTool={setTool} drawings={drawings.length}
           onClearDrawings={clearDrawings} onUndo={undoDrawing}
           specs={specs} selectedId={selectedSpec} onSelect={(id) => { setSelectedSpec(id); setSelDrawing(null); }} hidden={hidden}
