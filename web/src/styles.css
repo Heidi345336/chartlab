@@ -110,6 +110,7 @@ button.danger:hover { border-color: #ef5350; }
 .dp-input svg { color: #7d8390; }
 .dp-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 50; width: 268px; background: #161920; border: 1px solid #2f3440; border-radius: 10px; padding: 10px; box-shadow: 0 16px 40px rgba(0,0,0,.55); }
 .panel .dp-pop { left: auto; right: 0; }
+.replay-bar .dp-pop { top: auto; bottom: calc(100% + 6px); }
 .dp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .dp-nav { width: 30px; height: 30px; padding: 0; font-size: 20px; line-height: 1; background: transparent; border-color: transparent; color: #c9ccd3; border-radius: 6px; }
 .dp-nav:hover { background: #1f2430; }
