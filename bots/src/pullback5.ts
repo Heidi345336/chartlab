@@ -14,12 +14,14 @@ import { chartSeconds, emaSeries, higherTf, runState, serverWeek } from "./helpe
  * Every step is logged (ctx.note) so each setup can be checked on the chart.
  */
 interface St {
+  lastH4: number; len4: number; f4: Float64Array; s4: Float64Array; touch4At: number;
   lastH1: number; emaLen: number; f1: Float64Array; s1: Float64Array;
   phase: 0 | 1 | 2; dir: number; armedAt: number; placedAt: number; stop: number; noted: boolean;
   highs: { i: number; p: number }[]; lows: { i: number; p: number }[]; tradedWeek: number; away: boolean;
   week: number; wOpen: number; pOpen: number; pClose: number;
 }
 const state = runState<St>(() => ({
+  lastH4: -1, len4: 0, f4: new Float64Array(0), s4: new Float64Array(0), touch4At: -1,
   lastH1: -1, emaLen: 0, f1: new Float64Array(0), s1: new Float64Array(0),
   phase: 0, dir: 0, armedAt: 0, placedAt: 0, stop: NaN, noted: false, highs: [], lows: [], tradedWeek: -1, away: false,
   week: -1, wOpen: NaN, pOpen: NaN, pClose: NaN,
@@ -30,7 +32,7 @@ export const pullback5 = defineBot({
   id: "pullback-5m",
   name: "1H trend, 5m pullback",
   description: "Your 1H EMA20/50 trend + 5m pullback: 1H candle touches the 1H EMA20 (armClose 1 = must close back past it), the 5m EMA20 crosses the 50 in the trend direction (moveType 0 = 5m break of structure instead), limit at the 5m EMA20 (entryEma 50 for the EMA50) only after a candle clears it by 0.5 ATR; if price runs 2R away without pulling back the move is gone and it waits for a new cross, stop beyond 5m structure (not tighter than 1 ATR), target last week's open/close when it's 1.5R+ away, else 10R (tpLevel 0 = always 10R). First trade of the week only. Every setup step is listed in Setups and marked on the chart. Run on M5.",
-  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 1, moveType: 1, entryEma: 20, armClose: 0, tpLevel: 1, minLevelR: 1.5, awayAtr: 0.5, goneR: 2 },
+  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 1, moveType: 1, entryEma: 20, armClose: 0, tpLevel: 1, minLevelR: 1.5, awayAtr: 0.5, goneR: 2, need4h: 0, h4Bars: 3 },
   onBar(ctx) {
     const p = ctx.inputs, cs = ctx.candles, i = ctx.index, bar = ctx.bar;
     const sec = chartSeconds(cs, i);
@@ -51,6 +53,22 @@ export const pullback5 = defineBot({
       if (isL) st.lows.push({ i: k, p: cs[k]!.low });
       if (st.highs.length > 400) st.highs.splice(0, 200);
       if (st.lows.length > 400) st.lows.splice(0, 200);
+    }
+
+    // 4H touches of the 4H EMA20 / EMA50 (always marked; need4h 1 = only arm within h4Bars 4H candles after one).
+    const h4 = higherTf(cs, 14400, sec);
+    const n4 = h4.closedBy[i]!;
+    if (n4 !== st.lastH4) {
+      st.lastH4 = n4;
+      if (st.len4 !== h4.bars.length) { st.f4 = emaSeries(h4.bars, p.fast); st.s4 = emaSeries(h4.bars, p.slow); st.len4 = h4.bars.length; }
+      const q = n4 - 1, b4 = h4.bars[q], a4 = st.f4[q], c4 = st.s4[q];
+      if (b4 && a4 !== undefined && c4 !== undefined && Number.isFinite(a4) && Number.isFinite(c4)) {
+        const t20 = b4.low <= a4 && b4.high >= a4, t50 = b4.low <= c4 && b4.high >= c4;
+        if (t20 || t50) {
+          st.touch4At = n4;
+          ctx.note(`4H touched ${t20 && t50 ? `EMA${p.fast} and EMA${p.slow}` : t20 ? `EMA${p.fast}` : `EMA${p.slow}`}`, "setup", t20 ? a4 : c4);
+        }
+      }
     }
 
     if (ctx.position) {
@@ -75,7 +93,8 @@ export const pullback5 = defineBot({
           const touch = p.armClose
             ? (trend === 1 ? c.low <= f && c.close > f : c.high >= f && c.close < f)
             : (trend === 1 ? c.low <= f && c.close > s : c.high >= f && c.close < s);
-          if (touch) {
+          if (touch && p.need4h && (st.touch4At < 0 || n4 - st.touch4At > p.h4Bars)) { /* no recent 4H touch */ }
+          else if (touch) {
             st.phase = 1; st.dir = trend; st.armedAt = i;
             ctx.note(`1H touched EMA${p.fast} - looking for 5m ${trend === 1 ? "buy" : "sell"} move`, "setup", f);
           }
