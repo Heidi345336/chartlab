@@ -14,7 +14,7 @@ const JUMPS: { label: string; sec: number }[] = [
   { label: "Bar", sec: 0 }, { label: "1 hour", sec: 3600 }, { label: "4 hours", sec: 14400 }, { label: "1 day", sec: 86400 }, { label: "1 week", sec: 604800 },
 ];
 
-export function ReplayBar({ r, time, onRestart, onRepick, target, onTarget }: { r: R; time: number | undefined; onRestart: (t: number) => void; onRepick: () => void; target?: ChartTarget; onTarget?: (t: ChartTarget) => void }) {
+export function ReplayBar({ r, time, onRestart, onRepick, target, onTarget, charts = 1 }: { r: R; time: number | undefined; onRestart: (t: number) => void; onRepick: () => void; target?: ChartTarget; onTarget?: (t: ChartTarget) => void; charts?: number }) {
   const { s } = r;
   const [jump, setJump] = useState(0);
   const [day, setDay] = useState("");
@@ -38,7 +38,7 @@ export function ReplayBar({ r, time, onRestart, onRepick, target, onTarget }: { 
     <div className="replay-bar" style={style}>
       <div className="rp-row">
         <b {...handle} className="rp-title drag-handle">⠿ REPLAY</b>
-        {target && onTarget && <ChartTargetToggle value={target} onChange={onTarget} />}
+        {target && onTarget && <ChartTargetToggle value={target} onChange={onTarget} charts={charts} />}
         <span className="rp-time">{time ? new Date(time * 1000).toISOString().slice(0, 16).replace("T", " ") : ""} UTC</span>
         <button className="rp-back" title="Go back: shows the whole chart again so you can click a different bar to replay from" onClick={onRepick}>◀ Back</button>
         <button title="Play / pause (Space)" onClick={() => r.setPlaying(!s.playing)}>{s.playing ? "❚❚" : "▶"}</button>

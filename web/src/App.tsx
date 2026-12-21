@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { TIMEFRAME_SECONDS, type NewsEvent, type BacktestResult, type Candle, type IndicatorResult, type IndicatorSpec, type Timeframe, type Trade } from "@chartlab/contract";
+import { TIMEFRAME_SECONDS, type NewsEvent, type BacktestResult, type BotInfo, type Candle, type IndicatorResult, type IndicatorSpec, type Timeframe, type Trade } from "@chartlab/contract";
 import { api, type SymbolEntry } from "./api.js";
 import { Chart } from "./Chart.js";
 import type { Drawing } from "./drawings.js";
@@ -8,6 +8,7 @@ import { useReplay } from "./useReplay.js";
 import { ReplayBar } from "./ReplayBar.js";
 import { MiniPane } from "./MiniPane.js";
 import { PageBar, type PageUnit } from "./PageBar.js";
+import { drives, type ChartTarget } from "./ChartTarget.js";
 import { bucketStart } from "@chartlab/engine";
 import { ToolRail, type Tool } from "./ToolRail.js";
 import { IndicatorPicker } from "./IndicatorPicker.js";
@@ -49,8 +50,9 @@ export function App() {
   // Page mode: only one day / week / month of bars is on the chart.
   const [page, setPage] = useState<{ start: number; unit: PageUnit } | null>(null);
   /** Page of the second chart (two-chart layouts), and which chart(s) the page buttons move. */
-  const [page2, setPage2] = useState<{ start: number; unit: PageUnit } | null>(null);
-  const [pageTarget, setPageTarget] = useState<"both" | "1" | "2">("both");
+  // Pages of charts 2, 3 and 4 (page mode), each moved by the page bar when the chart toggle includes it.
+  const [miniPages, setMiniPages] = useState<({ start: number; unit: PageUnit } | null)[]>([null, null, null]);
+  const [pageTarget, setPageTarget] = useState<ChartTarget>("all");
   const [fitSeq, setFitSeq] = useState(0);
   const pageOn = useRef(false);
   pageOn.current = page !== null;
@@ -62,6 +64,8 @@ export function App() {
   const [drawingsBySymbol, setDrawingsBySymbol] = useState<Record<string, Drawing[]>>({});
   const [railWide, setRailWide] = useState(true);
   const [resultsOpen, setResultsOpen] = useState(true);
+  const [botInfo, setBotInfo] = useState<BotInfo | undefined>(undefined);
+  const [rulesOpen, setRulesOpen] = useState(true);
   const [gotoDate, setGotoDate] = useState("");
   const [news, setNews] = useState<NewsEvent[]>([]);
   const [showNews, setShowNews] = useState(true);
@@ -87,10 +91,10 @@ export function App() {
   const [pendingStart, setPendingStart] = useState<number | null>(null);
   useEffect(() => { if (pendingStart !== null) { replay.start(pendingStart); setPendingStart(null); } }, [candles, pendingStart]); // eslint-disable-line react-hooks/exhaustive-deps
   // Replay drives the charts the Chart 1 / Both / Chart 2 toggle picks (two-chart layouts).
-  const replayMain = paneCount < 2 || pageTarget !== "2", replaySecond = paneCount >= 2 && pageTarget !== "1";
+  const replayMain = paneCount < 2 || drives(pageTarget, 1);
   const shownCandles = useMemo(() => (rp.active && replayMain ? candles.slice(0, rp.cut + 1) : candles), [rp.active, replayMain, rp.cut, candles]);
   /** End of the replay's current bar: the second chart shows only bars closed by then. */
-  const replayEnd = rp.active && replaySecond && candles[rp.cut] ? candles[rp.cut]!.time + TIMEFRAME_SECONDS[tf] : null;
+  const replayEnd = rp.active && paneCount >= 2 && candles[rp.cut] ? candles[rp.cut]!.time + TIMEFRAME_SECONDS[tf] : null;
   const orderLines = rp.pos ? [
     { id: "entry", price: rp.pos.entryPrice, color: "#9aa0ac", label: `${rp.pos.side === "long" ? "Long" : "Short"} entry`, draggable: false },
     { id: "sl", price: rp.pos.sl, color: "#ef5350", label: "SL · drag", draggable: true },
@@ -197,23 +201,28 @@ export function App() {
     }).catch((e: unknown) => setError(msg(e)));
   }, [page, symbol, tf]);
   const twoPages = paneCount >= 2;
-  const movesMain = !twoPages || pageTarget !== "2", movesSecond = twoPages && pageTarget !== "1";
+  const movesMain = !twoPages || drives(pageTarget, 1);
+  /** Index k of miniPages is chart k + 2. */
+  const movesMini = (k: number) => k + 2 <= paneCount && drives(pageTarget, k + 2);
   type Pg = { start: number; unit: PageUnit };
   const applyPage = (f: (p: Pg) => Pg) => {
     if (movesMain) setPage((p) => (p ? f(p) : p));
-    if (movesSecond) setPage2((p) => (p ? f(p) : p));
+    setMiniPages((ps) => ps.map((p, k) => (p && movesMini(k) ? f(p) : p)));
   };
   const openPage = (t: number, unit: PageUnit) => {
     const pg = { start: bucketStart(t, unit), unit };
-    if (!page) { setPage(pg); if (twoPages) setPage2(pg); return; }
+    if (!page) { setPage(pg); setMiniPages((ps) => ps.map((p, k) => (k + 2 <= paneCount ? pg : p))); return; }
     if (movesMain) setPage(pg);
-    if (movesSecond) setPage2(pg);
+    setMiniPages((ps) => ps.map((p, k) => (movesMini(k) ? pg : p)));
   };
   const pagePrev = () => applyPage((p) => ({ ...p, start: bucketStart(p.start - 1, p.unit) }));
   const pageNext = () => applyPage((p) => ({ ...p, start: pageEnd(p.start, p.unit) }));
-  const shownPage = movesMain || !page2 ? page : page2;
+  const firstMini = miniPages.findIndex((p, k) => p && movesMini(k));
+  const shownPage = movesMain || firstMini < 0 ? page : miniPages[firstMini]!;
   // A second chart that appears (or is still unpaged) while page mode is on joins it at the main chart's page.
-  useEffect(() => { if (page && twoPages && !page2) setPage2(page); }, [page, page2, twoPages]);
+  useEffect(() => {
+    if (page && miniPages.some((p, k) => !p && k + 2 <= paneCount)) setMiniPages((ps) => ps.map((p, k) => (!p && k + 2 <= paneCount ? page : p)));
+  }, [page, miniPages, paneCount]);
   const pageRef = useRef({ pagePrev, pageNext, on: false });
   pageRef.current = { pagePrev, pageNext, on: page !== null };
 
@@ -276,7 +285,7 @@ export function App() {
         </div>
         <button onClick={() => loadCandles().catch((e: unknown) => setError(msg(e)))}>Latest</button>
         <button className={`replay-btn ${page ? "on" : ""}`} title="Page: show only one week (or day or month) at a time"
-          onClick={() => { if (page) { setPage(null); setPage2(null); loadCandles().catch((e: unknown) => setError(msg(e))); } else { replay.stop(); openPage(gotoDate ? Date.parse(`${gotoDate}T00:00:00Z`) / 1000 : candles[candles.length - 1]?.time ?? Date.now() / 1000, "W1"); } }}>▦ Page</button>
+          onClick={() => { if (page) { setPage(null); setMiniPages([null, null, null]); loadCandles().catch((e: unknown) => setError(msg(e))); } else { replay.stop(); openPage(gotoDate ? Date.parse(`${gotoDate}T00:00:00Z`) / 1000 : candles[candles.length - 1]?.time ?? Date.now() / 1000, "W1"); } }}>▦ Page</button>
         <button className={`replay-btn ${rp.active || tool === "replay" ? "on" : ""}`} title="Replay: click it, then click any bar on the chart to replay from there"
           onClick={() => { if (rp.active) replay.stop(); else setTool(tool === "replay" ? "cursor" : "replay"); }}>⏪ {rp.active ? "Stop replay" : "Replay"}</button>
         <button className="ind-btn" onClick={() => setShowPicker(true)}>
@@ -307,6 +316,14 @@ export function App() {
                 onChangeDrawing={(d) => setDrawings((ds) => ds.map((x) => (x.id === d.id ? d : x)))} trades={rp.active ? rp.trades : result && result.request.symbol === symbol && result.request.timeframe === tf ? result.trades : []}
                 setups={!rp.active && result && result.request.symbol === symbol && result.request.timeframe === tf ? result.setups ?? [] : []}
                 selectedTrade={selected} onNeedOlder={loadOlder} focus={focus} />}
+          {botInfo?.rules && botInfo.rules.length > 0 && (
+            <div className={`rules-panel ${rulesOpen ? "" : "closed"}`}>
+              <button className="rules-head" title={rulesOpen ? "Hide the setup rules" : "Show the setup rules"} onClick={() => setRulesOpen((o) => !o)}>
+                {botInfo.name} rules {rulesOpen ? "▴" : "▾"}
+              </button>
+              {rulesOpen && <ol>{botInfo.rules.map((r, k) => <li key={k}>{r}</li>)}</ol>}
+            </div>
+          )}
           {symbols.length > 0 && <div className="chart-corner">
             <select className="layout-pick" value={layout} title="Chart windows" onChange={(e) => setLayout(e.target.value as Layout)}>
               <option value="1">▢ 1 chart</option><option value="2">◫ 2 side by side</option><option value="2v">⬒ 2 stacked</option><option value="3">◫ 3 charts</option><option value="4">⊞ 4 charts</option>
@@ -318,9 +335,9 @@ export function App() {
           </div>}
           {page && shownPage && <PageBar start={shownPage.start} unit={shownPage.unit} bars={candles.length} onUnit={(u) => openPage(shownPage.start, u)}
             onPrev={pagePrev} onNext={pageNext} onDate={(t) => openPage(t, shownPage.unit)}
-            {...(twoPages ? { target: pageTarget, onTarget: setPageTarget } : {})}
-            onExit={() => { setPage(null); setPage2(null); loadCandles().catch((e: unknown) => setError(msg(e))); }} />}
-          {rp.active && <ReplayBar r={replay} time={candles[rp.cut]?.time} {...(paneCount >= 2 ? { target: pageTarget, onTarget: setPageTarget } : {})}
+            {...(twoPages ? { target: pageTarget, onTarget: setPageTarget, charts: paneCount } : {})}
+            onExit={() => { setPage(null); setMiniPages([null, null, null]); loadCandles().catch((e: unknown) => setError(msg(e))); }} />}
+          {rp.active && <ReplayBar r={replay} time={candles[rp.cut]?.time} {...(paneCount >= 2 ? { target: pageTarget, onTarget: setPageTarget, charts: paneCount } : {})}
             onRepick={() => { replay.stop(); setTool("replay"); }} onRestart={(t) => {
             loadCandles(t + TIMEFRAME_SECONDS[tf] * 200).then(() => setPendingStart(t)).catch((er: unknown) => setError(msg(er)));
           }} />}
@@ -329,7 +346,7 @@ export function App() {
             const alt = symbols.filter((x) => x.symbol !== symbol);
             const sym = (k % 2 === 0 ? alt[0] : symbols.find((x) => x.symbol === symbol))?.symbol ?? symbol;
             const tfs: Timeframe[] = ["H4", "D1", "M15"];
-            return <MiniPane key={k} symbols={symbols} initialSymbol={sym} initialTf={k === 0 ? tf : tfs[k - 1] ?? "H4"} specs={visibleSpecs} showNews={showNews} page={k === 0 && page ? page2 : null} replayEnd={k === 0 ? replayEnd : null} />;
+            return <MiniPane key={k} symbols={symbols} initialSymbol={sym} initialTf={k === 0 ? tf : tfs[k - 1] ?? "H4"} specs={visibleSpecs} showNews={showNews} page={page ? miniPages[k] ?? null : null} replayEnd={drives(pageTarget, k + 2) ? replayEnd : null} />;
           })}
         </section>
         <aside className={`side ${sideOpen ? "" : "collapsed"}`}>
@@ -340,7 +357,7 @@ export function App() {
             : <PropertiesPanel spec={specs.find((s) => s.id === selectedSpec) ?? null}
             onChange={(s) => setSpecs((all) => all.map((x) => (x.id === s.id ? s : x)))}
             onRemove={() => { setSpecs((all) => all.filter((x) => x.id !== selectedSpec)); setSelectedSpec(null); }} />}
-          <BacktestPanel symbol={symbol} lastPrice={candles[candles.length - 1]?.close ?? null} timeframe={tf} onResult={onResult} onError={setError} />
+          <BacktestPanel symbol={symbol} lastPrice={candles[candles.length - 1]?.close ?? null} timeframe={tf} onResult={onResult} onError={setError} onBot={setBotInfo} />
           </>}
         </aside>
       </main>

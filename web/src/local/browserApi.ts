@@ -132,7 +132,7 @@ export const browserApi: Api = {
   },
 
   async bots() {
-    return bots.map((b) => ({ id: b.id, name: b.name, description: b.description, inputs: { ...b.inputs } }));
+    return bots.map((b) => ({ id: b.id, name: b.name, description: b.description, inputs: { ...b.inputs }, ...(b.rules ? { rules: b.rules } : {}) }));
   },
 
   async runBacktest(req) {

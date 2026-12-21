@@ -14,14 +14,16 @@ import { chartSeconds, emaSeries, higherTf, runState, serverWeek } from "./helpe
  * Every step is logged (ctx.note) so each setup can be checked on the chart.
  */
 interface St {
-  lastH4: number; len4: number; f4: Float64Array; s4: Float64Array; touch4At: number;
+  lastH4: number; len4: number; f4: Float64Array; s4: Float64Array; touch4At: number; dir4: number; zone4: number;
+  last15: number; len15: number; f15: Float64Array; s15: Float64Array;
   lastH1: number; emaLen: number; f1: Float64Array; s1: Float64Array;
   phase: 0 | 1 | 2; dir: number; armedAt: number; placedAt: number; stop: number; noted: boolean;
   highs: { i: number; p: number }[]; lows: { i: number; p: number }[]; tradedWeek: number; away: boolean;
   week: number; wOpen: number; pOpen: number; pClose: number;
 }
 const state = runState<St>(() => ({
-  lastH4: -1, len4: 0, f4: new Float64Array(0), s4: new Float64Array(0), touch4At: -1,
+  lastH4: -1, len4: 0, f4: new Float64Array(0), s4: new Float64Array(0), touch4At: -1, dir4: 0, zone4: -1,
+  last15: -1, len15: 0, f15: new Float64Array(0), s15: new Float64Array(0),
   lastH1: -1, emaLen: 0, f1: new Float64Array(0), s1: new Float64Array(0),
   phase: 0, dir: 0, armedAt: 0, placedAt: 0, stop: NaN, noted: false, highs: [], lows: [], tradedWeek: -1, away: false,
   week: -1, wOpen: NaN, pOpen: NaN, pClose: NaN,
@@ -30,9 +32,19 @@ const f2 = (n: number) => n.toFixed(2);
 
 export const pullback5 = defineBot({
   id: "pullback-5m",
-  name: "1H trend, 5m pullback",
-  description: "Your 1H EMA20/50 trend + 5m pullback: 1H candle touches the 1H EMA20 (armClose 1 = must close back past it), the 5m EMA20 crosses the 50 in the trend direction (moveType 0 = 5m break of structure instead), limit at the 5m EMA20 (entryEma 50 for the EMA50) only after a candle clears it by 0.5 ATR; if price runs 2R away without pulling back the move is gone and it waits for a new cross, stop beyond 5m structure (not tighter than 1 ATR), target last week's open/close when it's 1.5R+ away, else 10R (tpLevel 0 = always 10R). First trade of the week only. Every setup step is listed in Setups and marked on the chart. Run on M5.",
-  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 1, moveType: 1, entryEma: 20, armClose: 0, tpLevel: 1, minLevelR: 1.5, awayAtr: 0.5, goneR: 2, need4h: 0, h4Bars: 3, near4hR: 0, near4hTpR: 0 },
+  name: "4H/1H trend, 15m/5m pullback",
+  description: "Your 4H + 1H trend, 15m + 5m pullback (rules shown on the chart). 1H candle touches the 1H EMA20 (armClose 1 = must close back past it), the 5m EMA20 crosses the 50 in the trend direction (moveType 0 = 5m break of structure instead), limit at the 5m EMA20 (entryEma 50 for the EMA50) only after a candle clears it by 0.5 ATR; if price runs 2R away without pulling back the move is gone and it waits for a new cross, stop beyond 5m structure (not tighter than 1 ATR), target last week's open/close when it's 1.5R+ away, else 10R (tpLevel 0 = always 10R). oneAWeek 1 = first trade of the week only. Every setup step is listed in Setups and marked on the chart. Run on M5.",
+  rules: [
+    "Direction: 4H and 1H in line. 4H = price closed past the 4H EMA50 (EMAs need not have crossed). 1H = EMA20 past EMA50.",
+    "Zone: the 4H comes back to its EMA20 (or EMA50), and while it is there the 1H, EMAs in line, touches its EMA20.",
+    "15m: EMA20 past EMA50 in the trade direction.",
+    "5m trigger: EMA20 crosses EMA50 in the trade direction.",
+    "Price must move away from the 5m EMA20 first (0.5 ATR), then limit at the 5m EMA20.",
+    "If price runs 2R without pulling back, the move is gone - wait for a new 5m cross.",
+    "Stop beyond 5m structure, at least 1 ATR. Target last week's open/close if 1.5R+ away, else 10R.",
+    "Any timeframe falling out of line cancels the order or drops the setup.",
+  ],
+  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 0, moveType: 1, entryEma: 20, armClose: 0, tpLevel: 1, minLevelR: 1.5, awayAtr: 0.5, goneR: 2, need4h: 0, h4Bars: 3, near4hR: 0, near4hTpR: 0 },
   onBar(ctx) {
     const p = ctx.inputs, cs = ctx.candles, i = ctx.index, bar = ctx.bar;
     const sec = chartSeconds(cs, i);
@@ -64,6 +76,9 @@ export const pullback5 = defineBot({
       const q = n4 - 1, b4 = h4.bars[q], a4 = st.f4[q], c4 = st.s4[q];
       if (b4 && a4 !== undefined && c4 !== undefined && Number.isFinite(a4) && Number.isFinite(c4)) {
         const t20 = b4.low <= a4 && b4.high >= a4, t50 = b4.low <= c4 && b4.high >= c4;
+        st.dir4 = b4.close > c4 ? 1 : b4.close < c4 ? -1 : 0;
+        // In the zone = the 4H candle reached its EMA20 or EMA50 and closed on the trend side of the EMA50.
+        if ((t20 || t50) && st.dir4) st.zone4 = n4;
         if (t20 || t50) {
           st.touch4At = n4;
           ctx.note(`4H touched ${t20 && t50 ? `EMA${p.fast} and EMA${p.slow}` : t20 ? `EMA${p.fast}` : `EMA${p.slow}`}`, "setup", t20 ? a4 : c4);
@@ -88,7 +103,10 @@ export const pullback5 = defineBot({
       if (c && f !== undefined && s !== undefined && Number.isFinite(f) && Number.isFinite(s)) {
         const trend = f > s ? 1 : f < s ? -1 : 0;
         if (st.phase && trend !== st.dir) { reset("1H trend flipped - setup dropped"); }
-        if (st.phase === 0 && trend) {
+        if (st.phase && st.dir4 !== st.dir) { reset("4H no longer in line (price back across the 4H EMA50) - setup dropped"); }
+        // Arm only when the 4H has come back to its EMA20/50 zone (within h4Bars 4H candles) and the 1H, in line, touches its EMA20.
+        const zoneOk = st.zone4 >= 0 && n4 - st.zone4 <= p.h4Bars;
+        if (st.phase === 0 && trend && trend === st.dir4 && zoneOk) {
           // armClose 1: close back on the trend side of the EMA20. armClose 0: a touch is enough, as long as it closes on the trend side of the EMA50.
           const touch = p.armClose
             ? (trend === 1 ? c.low <= f && c.close > f : c.high >= f && c.close < f)
@@ -96,7 +114,7 @@ export const pullback5 = defineBot({
           if (touch && p.need4h && (st.touch4At < 0 || n4 - st.touch4At > p.h4Bars)) { /* no recent 4H touch */ }
           else if (touch) {
             st.phase = 1; st.dir = trend; st.armedAt = i;
-            ctx.note(`1H touched EMA${p.fast} - looking for 5m ${trend === 1 ? "buy" : "sell"} move`, "setup", f);
+            ctx.note(`4H at its EMA zone + 1H touched EMA${p.fast} - looking for 15m + 5m ${trend === 1 ? "buy" : "sell"}`, "setup", f);
           }
         }
       }
@@ -106,6 +124,11 @@ export const pullback5 = defineBot({
     const e20 = ctx.ema(p.fast), e50 = ctx.ema(p.slow), atr = ctx.atr(p.atrPeriod);
     if (e20 === null || e50 === null || atr === null || atr <= 0) return;
     const d = st.dir;
+    // 15m EMAs must point the trade's way for the 5m trigger and while the order is live.
+    const m15 = higherTf(cs, 900, sec), n15 = m15.closedBy[i]!;
+    if (st.len15 !== m15.bars.length) { st.f15 = emaSeries(m15.bars, p.fast); st.s15 = emaSeries(m15.bars, p.slow); st.len15 = m15.bars.length; }
+    const a15 = st.f15[n15 - 1], b15 = st.s15[n15 - 1];
+    const ok15 = a15 !== undefined && b15 !== undefined && (d === 1 ? a15 > b15 : a15 < b15);
 
     if (st.phase === 1) {
       if (i - st.armedAt > p.armBars) { reset("No 5m move in time - setup dropped"); return; }
@@ -114,7 +137,7 @@ export const pullback5 = defineBot({
         const a1 = ctx.ema(p.fast, 1), b1 = ctx.ema(p.slow, 1);
         if (a1 === null || b1 === null) return;
         const crossed = d === 1 ? e20 > e50 && a1 <= b1 : e20 < e50 && a1 >= b1;
-        if (!crossed) return;
+        if (!crossed || !ok15) return;
         st.phase = 2; st.placedAt = i; st.noted = false; st.stop = NaN; st.away = false;
         ctx.note(`5m move: EMA${p.fast} crossed ${d === 1 ? "above" : "below"} EMA${p.slow} - waiting for EMA${p.entryEma}`, "setup", e50);
       } else {
@@ -133,7 +156,7 @@ export const pullback5 = defineBot({
     if (!Number.isNaN(st.stop) && (d === 1 ? bar.close < st.stop : bar.close > st.stop)) { reset(`Closed past the stop ${f2(st.stop)} before filling - dropped`); return; }
     const price = p.entryEma === p.fast ? e20 : e50;
     // Both EMAs must point the trade's way whenever the order is live (1H is checked on every 1H close above).
-    if (d === 1 ? e20 <= e50 : e20 >= e50) { if (ctx.pendingOrders) ctx.cancelPending(); return; }
+    if ((d === 1 ? e20 <= e50 : e20 >= e50) || !ok15) { if (ctx.pendingOrders) ctx.cancelPending(); return; }
     // No order until a whole 5m candle has cleared the entry EMA by awayAtr x ATR: the pullback must come after the move, not during the cross.
     if (!st.away) {
       const clear = d === 1 ? bar.low - price >= p.awayAtr * atr : price - bar.high >= p.awayAtr * atr;

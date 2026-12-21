@@ -12,7 +12,7 @@ function userEntry(u: UserBot): BotEntry {
   catch (e) { return { id: u.id, name: "Broken bot", description: "", inputs: {}, code: u.code, error: e instanceof Error ? e.message : String(e) }; }
 }
 
-interface Props { symbol: string; lastPrice: number | null; timeframe: Timeframe; onResult: (r: BacktestResult) => void; onError: (m: string) => void }
+interface Props { symbol: string; lastPrice: number | null; timeframe: Timeframe; onResult: (r: BacktestResult) => void; onError: (m: string) => void; onBot?: (b: BotInfo | undefined) => void }
 
 const toUnix = (d: string) => (d ? Date.parse(`${d}T00:00:00Z`) / 1000 : undefined);
 
@@ -22,7 +22,7 @@ function defaultCosts(price: number | null): CostSettings {
   return { useBarSpread: true, fixedSpread: 0.3, commission: 0.06, slippage: 0 };
 }
 
-export function BacktestPanel({ symbol, lastPrice, timeframe, onResult, onError }: Props) {
+export function BacktestPanel({ symbol, lastPrice, timeframe, onResult, onError, onBot }: Props) {
   const [builtIn, setBuiltIn] = useState<BotInfo[]>([]);
   const [mine, setMine] = useState<UserBot[]>(loadUserBots);
   const [editing, setEditing] = useState<"new" | string | null>(null);
@@ -43,6 +43,7 @@ export function BacktestPanel({ symbol, lastPrice, timeframe, onResult, onError 
   }, [onError]);
 
   const bot = bots.find((b) => b.id === botId);
+  useEffect(() => { onBot?.(builtIn.find((b) => b.id === botId)); }, [botId, builtIn, onBot]);
 
   const run = async () => {
     if (!symbol) { onError("Import some market data first."); return; }

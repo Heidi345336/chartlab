@@ -1,5 +1,5 @@
 import { DatePicker } from "./DatePicker.js";
-import { ChartTargetToggle } from "./ChartTarget.js";
+import { ChartTargetToggle, type ChartTarget } from "./ChartTarget.js";
 import { useDrag } from "./useDrag.js";
 
 /** First second of the page after the one starting at `start`. */
@@ -16,15 +16,15 @@ const fmt = (t: number, unit: PageUnit) => {
 };
 
 /** Page mode controls: the chart shows only one day, week or month; step through them. */
-export function PageBar({ start, unit, bars, onUnit, onPrev, onNext, onDate, onExit, target, onTarget }: {
-  target?: "both" | "1" | "2"; onTarget?: (t: "both" | "1" | "2") => void;
+export function PageBar({ start, unit, bars, onUnit, onPrev, onNext, onDate, onExit, target, onTarget, charts = 1 }: {
+  target?: ChartTarget; onTarget?: (t: ChartTarget) => void; charts?: number;
   start: number; unit: PageUnit; bars: number; onUnit: (u: PageUnit) => void; onPrev: () => void; onNext: () => void; onDate: (t: number) => void; onExit: () => void;
 }) {
   const { style, handle } = useDrag("chartlab.pageBarPos");
   return (
     <div className="page-bar" style={style}>
       <b {...handle} className="rp-title drag-handle">⠿ PAGE</b>
-      {target && onTarget && <ChartTargetToggle value={target} onChange={onTarget} />}
+      {target && onTarget && <ChartTargetToggle value={target} onChange={onTarget} charts={charts} />}
       <select value={unit} onChange={(e) => onUnit(e.target.value as PageUnit)} title="How much to show at a time">
         {(Object.keys(NAMES) as PageUnit[]).map((u) => <option key={u} value={u}>{NAMES[u]}</option>)}
       </select>

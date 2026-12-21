@@ -100,6 +100,8 @@ export interface BotDefinition<I extends Record<string, number> = Record<string,
   name: string;
   description: string;
   inputs: I;
+  /** The setup rules in plain words, shown on the chart while this bot is selected. */
+  rules?: string[];
   /** Called once per closed bar. Orders placed here fill from the next bar on. */
   onBar(ctx: BotContext<I>): void;
 }
@@ -219,6 +221,7 @@ export interface BotInfo {
   name: string;
   description: string;
   inputs: Record<string, number>;
+  rules?: string[];
 }
 
 export interface RunSummary {
