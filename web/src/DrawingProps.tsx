@@ -24,6 +24,19 @@ export function DrawingProps({ d, onChange, onDelete }: { d: Drawing; onChange: 
             <option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option>
           </select></div>
       </div>
+      {d.type === "position" && (() => {
+        const num = (v: string, f: (n: number) => void) => { const n = Number(v); if (Number.isFinite(n)) f(n); };
+        const risk = Math.abs(d.entry.price - d.sl), rr = risk > 0 ? Math.abs(d.tp - d.entry.price) / risk : 0;
+        return <>
+          <div className="grid2">
+            <label>Entry<input type="number" step="any" value={Number(d.entry.price.toPrecision(7))} onChange={(e) => num(e.target.value, (n) => onChange({ ...d, entry: { ...d.entry, price: n } }))} /></label>
+            <label>R:R<input type="number" step="0.1" min={0.1} value={Number(rr.toFixed(2))} onChange={(e) => num(e.target.value, (n) => onChange({ ...d, tp: d.entry.price + (d.side === "long" ? 1 : -1) * risk * n }))} /></label>
+            <label>Stop<input type="number" step="any" value={Number(d.sl.toPrecision(7))} onChange={(e) => num(e.target.value, (n) => onChange({ ...d, sl: n }))} /></label>
+            <label>Target<input type="number" step="any" value={Number(d.tp.toPrecision(7))} onChange={(e) => num(e.target.value, (n) => onChange({ ...d, tp: n }))} /></label>
+          </div>
+          <button onClick={() => onChange({ ...d, side: d.side === "long" ? "short" : "long", sl: d.tp, tp: d.sl })}>Flip to {d.side === "long" ? "short" : "long"}</button>
+        </>;
+      })()}
       {d.type === "hline" && <><label>Price</label>
         <input type="number" step="any" value={d.price} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) onChange({ ...d, price: v }); }} /></>}
       <button className="danger" onClick={onDelete}>Delete drawing</button>

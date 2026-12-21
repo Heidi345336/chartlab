@@ -266,7 +266,7 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
       <DrawingLayer chart={ready?.chart ?? null} series={ready?.series ?? null} candles={candles} barSeconds={barSeconds} tool={tool}
         drawings={drawings} selectedId={selectedDrawing} onSelect={onSelectDrawing} onCreate={onCreateDrawing} onChange={onChangeDrawing} orderLines={orderLines} onOrderLine={onOrderLine} {...(onReplayPick ? { onReplayPick } : {})} />
       {tool !== "cursor" && (
-        <div className="draw-hint">{tool === "replay" ? "Click a bar to start the replay from there" : tool === "hline" ? "Click a price to place a horizontal line" : "Click (or drag) from the start point to the end point"}<span>Esc to cancel</span></div>
+        <div className="draw-hint">{tool === "replay" ? "Click a bar to start the replay from there" : tool === "long" || tool === "short" ? `Click the entry price for a ${tool} position` : tool === "hline" ? "Click a price to place a horizontal line" : "Click (or drag) from the start point to the end point"}<span>Esc to cancel</span></div>
       )}
       <a className="brand-logo" href="https://www.pueanalytics.com" target="_blank" rel="noreferrer" title="PUE Analytics">
         <img src="/brand/pue-analytics.svg" alt="PUE Analytics" />

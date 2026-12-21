@@ -151,6 +151,8 @@ export function App() {
       else if (k === "v") setTool("cursor");
       else if (k === "h") setTool("hline");
       else if (k === "t") setTool("trend");
+      else if (k === "l") setTool("long");
+      else if (k === "s" && !replayRef.current.s.active) setTool("short");
       else if (k === "n") setShowNews((s) => !s);
       else if (k === "w") setWide((w) => !w);
       else if (k === "p") setSideOpen((o) => !o);

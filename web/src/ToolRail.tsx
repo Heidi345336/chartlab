@@ -1,11 +1,13 @@
 import type { IndicatorSpec } from "@chartlab/contract";
 import { label } from "./indicatorCatalog.js";
 
-export type Tool = "cursor" | "hline" | "trend" | "replay";
+export type Tool = "cursor" | "hline" | "trend" | "long" | "short" | "replay";
 
 export const TOOLS: { id: Tool; name: string; key: string; help: string; icon: JSX.Element }[] = [
   { id: "cursor", name: "Cursor", key: "V", help: "Move and zoom the chart", icon: <path d="M5 3l14 8-6 2-2 6z" /> },
   { id: "hline", name: "Horizontal line", key: "H", help: "Click a price to draw a level", icon: <><path d="M3 12h18" /><circle cx="12" cy="12" r="2" /></> },
+  { id: "long", name: "Long position", key: "L", help: "Click the entry; drag the stop, target and width", icon: <><path d="M4 5h16v6H4z" fill="none" /><path d="M4 13h16v6H4z" fill="none" /><path d="M8 8h3" /><text x="12.5" y="10.5" fontSize="7" stroke="none" fill="currentColor">L</text></> },
+  { id: "short", name: "Short position", key: "S", help: "Click the entry; drag the stop, target and width", icon: <><path d="M4 5h16v6H4z" fill="none" /><path d="M4 13h16v6H4z" fill="none" /><text x="12.5" y="18.5" fontSize="7" stroke="none" fill="currentColor">S</text></> },
   { id: "trend", name: "Trend line", key: "T", help: "Click a start point, then an end point", icon: <><path d="M4 19L20 5" /><circle cx="4" cy="19" r="2" /><circle cx="20" cy="5" r="2" /></> },
 ];
 
