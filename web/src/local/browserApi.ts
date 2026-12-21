@@ -7,44 +7,89 @@ import { allRuns, allSymbols, getRun, getSymbol, putRun, putSymbol } from "./db.
 import { pack, unpack } from "./pack.js";
 import type { WorkerIn, WorkerOut } from "./backtest.worker.js";
 
-/** Free sample data shipped with the site (public/sample). */
-const SAMPLES: { symbol: string; baseTimeframe: Timeframe; url: string }[] = [
-  { symbol: "XAUUSD", baseTimeframe: "M15", url: "/sample/XAUUSD_M15.bin" },
-];
+/** Hosted market data: public/data/manifest.json + one file per symbol/timeframe/year, fetched on demand. */
+interface RemoteSymbol { symbol: string; baseTimeframe: Timeframe; firstTime: number; lastTime: number; chunks: Partial<Record<Timeframe, number[]>> }
+let manifestP: Promise<RemoteSymbol[]> | null = null;
+const manifest = () => (manifestP ??= fetch("/data/manifest.json").then((r) => (r.ok ? (r.json() as Promise<RemoteSymbol[]>) : [])).catch(() => []));
 
 const tfsFrom = (base: Timeframe) => TIMEFRAMES.filter((t) => TIMEFRAME_SECONDS[t] >= TIMEFRAME_SECONDS[base]);
 const cache = new Map<string, Candle[]>();
+const chunkP = new Map<string, Promise<Candle[]>>();
 
-async function base(symbol: string): Promise<{ tf: Timeframe; candles: Candle[] }> {
-  const stored = await getSymbol(symbol);
-  if (stored) {
-    const key = `${symbol}|${stored.baseTimeframe}`;
-    let c = cache.get(key);
-    if (!c) { c = unpack(stored.data); cache.set(key, c); }
-    return { tf: stored.baseTimeframe, candles: c };
+function chunk(symbol: string, tf: Timeframe, year: number): Promise<Candle[]> {
+  const key = `${symbol}|${tf}|${year}`;
+  let p = chunkP.get(key);
+  if (!p) {
+    p = fetch(`/data/${encodeURIComponent(symbol)}/${tf}/${year}.bin`).then(async (r) => {
+      if (!r.ok) throw new Error(`Couldn't download ${symbol} ${tf} ${year}.`);
+      return unpack(new Float64Array(await r.arrayBuffer()));
+    });
+    p.catch(() => chunkP.delete(key));
+    chunkP.set(key, p);
   }
-  const s = SAMPLES.find((x) => x.symbol === symbol);
-  if (!s) throw new Error(`No data for ${symbol}. Import it first.`);
-  const key = `${symbol}|${s.baseTimeframe}`;
-  let c = cache.get(key);
-  if (!c) {
-    const res = await fetch(s.url);
-    if (!res.ok) throw new Error("Couldn't download the sample data.");
-    c = unpack(new Float64Array(await res.arrayBuffer()));
-    cache.set(key, c);
-  }
-  return { tf: s.baseTimeframe, candles: c };
+  return p;
 }
 
+/** Hosted symbol, unless the user imported their own data under the same name. */
+async function remote(symbol: string): Promise<RemoteSymbol | null> {
+  if (await getSymbol(symbol)) return null;
+  return (await manifest()).find((m) => m.symbol === symbol) ?? null;
+}
+
+function years(rs: RemoteSymbol, tf: Timeframe): number[] {
+  const ys = rs.chunks[tf];
+  if (!ys) throw new Error(`${rs.symbol} only has ${rs.baseTimeframe} data, so ${tf} isn't available.`);
+  return ys;
+}
+
+/** The `count` bars ending at `to`, loading yearly files backwards as needed. */
+async function remoteWindow(rs: RemoteSymbol, tf: Timeframe, count: number, to?: number): Promise<{ candles: Candle[]; hasMore: boolean }> {
+  const ys = years(rs, tf);
+  const endYear = to === undefined ? ys[ys.length - 1]! : new Date(to * 1000).getUTCFullYear();
+  let i = ys.length - 1;
+  while (i > 0 && ys[i]! > endYear) i--;
+  let got: Candle[] = [];
+  for (; i >= 0; i--) {
+    let c = await chunk(rs.symbol, tf, ys[i]!);
+    if (to !== undefined) c = c.slice(0, endIndex(c, to));
+    got = [...c, ...got];
+    if (got.length >= count) break;
+  }
+  const start = Math.max(0, got.length - count);
+  return { candles: got.slice(start), hasMore: start > 0 || i > 0 };
+}
+
+/** All bars between from and to (inclusive). */
+async function remoteRange(rs: RemoteSymbol, tf: Timeframe, from?: number, to?: number): Promise<Candle[]> {
+  const fy = from === undefined ? -Infinity : new Date(from * 1000).getUTCFullYear();
+  const ty = to === undefined ? Infinity : new Date(to * 1000).getUTCFullYear();
+  const parts = await Promise.all(years(rs, tf).filter((y) => y >= fy && y <= ty).map((y) => chunk(rs.symbol, tf, y)));
+  return parts.flat().filter((c) => (from === undefined || c.time >= from) && (to === undefined || c.time <= to));
+}
+
+/** Full series of an imported (browser-stored) symbol. */
 async function series(symbol: string, tf: Timeframe): Promise<Candle[]> {
   const key = `${symbol}|${tf}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const b = await base(symbol);
-  if (TIMEFRAME_SECONDS[tf] < TIMEFRAME_SECONDS[b.tf]) throw new Error(`${symbol} only has ${b.tf} data, so ${tf} isn't available.`);
-  const out = tf === b.tf ? b.candles : aggregate(b.candles, tf);
+  const stored = await getSymbol(symbol);
+  if (!stored) throw new Error(`No data for ${symbol}. Import it first.`);
+  const baseKey = `${symbol}|${stored.baseTimeframe}`;
+  let b = cache.get(baseKey);
+  if (!b) { b = unpack(stored.data); cache.set(baseKey, b); }
+  if (TIMEFRAME_SECONDS[tf] < TIMEFRAME_SECONDS[stored.baseTimeframe]) throw new Error(`${symbol} only has ${stored.baseTimeframe} data, so ${tf} isn't available.`);
+  const out = tf === stored.baseTimeframe ? b : aggregate(b, tf);
   cache.set(key, out);
   return out;
+}
+
+async function window(symbol: string, tf: Timeframe, count: number, to?: number) {
+  const rs = await remote(symbol);
+  if (rs) return remoteWindow(rs, tf, count, to);
+  const all = await series(symbol, tf);
+  const end = endIndex(all, to);
+  const start = Math.max(0, end - count);
+  return { candles: all.slice(start, end), hasMore: start > 0 };
 }
 
 function runInWorker(msg: WorkerIn): Promise<WorkerOut> {
@@ -65,28 +110,24 @@ export const browserApi: Api = {
       const n = s.data.length / 6;
       return { symbol: s.symbol, baseTimeframe: s.baseTimeframe, timeframes: tfsFrom(s.baseTimeframe), bars: n, firstTime: s.data[0] ?? 0, lastTime: s.data[(n - 1) * 6] ?? 0 };
     });
-    for (const s of SAMPLES) {
-      if (!list.some((x) => x.symbol === s.symbol)) list.push({ symbol: s.symbol, baseTimeframe: s.baseTimeframe, timeframes: tfsFrom(s.baseTimeframe), bars: 0, firstTime: 0, lastTime: 0, sample: true });
+    for (const m of await manifest()) {
+      if (!list.some((x) => x.symbol === m.symbol)) list.push({ symbol: m.symbol, baseTimeframe: m.baseTimeframe, timeframes: tfsFrom(m.baseTimeframe), bars: 0, firstTime: m.firstTime, lastTime: m.lastTime });
     }
     return list.sort((a, b) => a.symbol.localeCompare(b.symbol));
   },
 
   async candles(symbol, tf, limit, to) {
-    const all = await series(symbol, tf);
-    const end = endIndex(all, to);
-    const start = Math.max(0, end - limit);
-    return { symbol, timeframe: tf, candles: all.slice(start, end), hasMore: start > 0 };
+    const w = await window(symbol, tf, limit, to);
+    return { symbol, timeframe: tf, candles: w.candles, hasMore: w.hasMore };
   },
 
   async indicators({ symbol, timeframe, limit, to, specs }) {
-    const all = await series(symbol, timeframe);
-    const end = endIndex(all, to);
-    const start = Math.max(0, end - limit);
-    const from = Math.max(0, start - 1000);
-    const window = all.slice(from, end);
+    const WARMUP = 1000;
+    const w = await window(symbol, timeframe, limit + WARMUP, to);
+    const skip = Math.max(0, w.candles.length - limit);
     return specs.map((s) => {
-      const r = computeIndicator(window, s);
-      return { ...r, lines: r.lines.map((l) => ({ name: l.name, values: l.values.slice(start - from) })) };
+      const r = computeIndicator(w.candles, s);
+      return { ...r, lines: r.lines.map((l) => ({ name: l.name, values: l.values.slice(skip) })) };
     });
   },
 
@@ -97,8 +138,9 @@ export const browserApi: Api = {
   async runBacktest(req) {
     const bot = bots.find((b) => b.id === req.botId);
     if (!bot) throw new Error(`Unknown bot: ${req.botId}`);
-    const all = await series(req.symbol, req.timeframe);
-    const data = all.filter((c) => (req.from === undefined || c.time >= req.from) && (req.to === undefined || c.time <= req.to));
+    const rs = await remote(req.symbol);
+    const data = rs ? await remoteRange(rs, req.timeframe, req.from, req.to)
+      : (await series(req.symbol, req.timeframe)).filter((c) => (req.from === undefined || c.time >= req.from) && (req.to === undefined || c.time <= req.to));
     if (data.length < 2) throw new Error("Not enough bars in that date range.");
     const inputs = { ...bot.inputs, ...req.inputs };
     const out = await runInWorker({ data: pack(data), botId: bot.id, inputs, costs: req.costs, barSeconds: TIMEFRAME_SECONDS[req.timeframe] });

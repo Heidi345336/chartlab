@@ -43,4 +43,4 @@ export const myBot = defineBot({
 Licence: MIT.
 
 ## Hosted version (chartlabs.pages.dev)
-The hosted site is the same app built to run entirely in the browser: data you import and runs you save stay in your own browser (IndexedDB), and backtests run in a Web Worker. Build it with `npm run build:site`; deploy with `npm run deploy` (first time: `npx wrangler login`). Sample data for the site goes in `web/public/sample/` (`npm run export:sample -w server -- XAUUSD M15`).
+The hosted site is the same app built to run entirely in the browser: data you import and runs you save stay in your own browser (IndexedDB), and backtests run in a Web Worker. Build it with `npm run build:site`; deploy with `npm run deploy` (first time: `npx wrangler login`). Before deploying, export the market data for the site with `npm run export:site -w server`: it writes every symbol and timeframe as yearly files to `web/public/data/` (not in git), and the site downloads only the years being viewed.

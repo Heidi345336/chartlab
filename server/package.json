@@ -7,7 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "import:autobot": "tsx src/tools/importCandleFile.ts",
-    "export:sample": "tsx src/tools/exportSample.ts"
+    "export:site": "node --max-old-space-size=8192 --import tsx src/tools/exportSite.ts"
   },
   "dependencies": {
     "@chartlab/bots": "*",
