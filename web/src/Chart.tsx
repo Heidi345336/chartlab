@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, LineSeries, LineStyle,
   type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time, type UTCTimestamp,
@@ -33,6 +33,7 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
   const newsRef = useRef<{ news: NewsEvent[]; candles: Candle[] }>({ news, candles });
   newsRef.current = { news, candles };
   const drawNewsRef = useRef<() => void>(() => {});
+  const [trendStarted, setTrendStarted] = useState(false);
   const toolRef = useRef(tool);
   toolRef.current = tool;
   const addRef = useRef(onAddDrawing);
@@ -109,9 +110,10 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
       const time = chart.timeScale().coordinateToTime(x);
       if (time === null) return;
       const pt = { time: time as number, price };
-      if (!pendingTrend.current) { pendingTrend.current = pt; return; }
+      if (!pendingTrend.current) { pendingTrend.current = pt; setTrendStarted(true); return; }
       const a = pendingTrend.current;
       pendingTrend.current = null;
+      setTrendStarted(false);
       if (a.time !== pt.time) addRef.current({ type: "trend", a, b: pt, color: "#e6eef6" });
     };
     el.addEventListener("mousedown", onDown);
@@ -248,7 +250,7 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
   useEffect(() => { drawNewsRef.current(); }, [news, candles]);
 
   // Drawings.
-  useEffect(() => { pendingTrend.current = null; }, [tool]);
+  useEffect(() => { pendingTrend.current = null; setTrendStarted(false); }, [tool]);
   useEffect(() => {
     const chart = chartRef.current, s = candleRef.current;
     if (!chart || !s) return;
@@ -281,6 +283,12 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
     <>
       <div ref={box} className={`chart ${tool !== "cursor" ? "drawing" : ""}`} />
       <div ref={newsLayer} className="news-layer" />
+      {tool !== "cursor" && (
+        <div className="draw-hint">
+          {tool === "hline" ? "Click a price to place a horizontal line" : trendStarted ? "Now click the end point" : "Click the start point of the trend line"}
+          <span>Esc to cancel</span>
+        </div>
+      )}
       <a className="brand-logo" href="https://www.pueanalytics.com" target="_blank" rel="noreferrer" title="PUE Analytics">
         <img src="/brand/pue-analytics.svg" alt="PUE Analytics" />
       </a>

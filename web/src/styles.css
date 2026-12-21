@@ -140,3 +140,22 @@ button.danger:hover { border-color: #ef5350; }
 /* ---- brand ---- */
 .brand { display: flex; align-items: center; gap: 7px; }
 .brand img { height: 20px; width: auto; }
+/* ---- rail usability ---- */
+.rail { overflow: visible; }
+.rail-btn { position: relative; min-height: 38px; }
+.rail-btn:disabled { opacity: .35; cursor: default; }
+.rail-btn:disabled:hover { background: transparent; }
+.rail-btn.on { box-shadow: inset 3px 0 0 #2962ff; }
+.rail-key { margin-left: auto; font: 10px/1 system-ui; color: #6c7280; border: 1px solid #2f3440; border-radius: 3px; padding: 2px 4px; background: #0f1115; }
+.rail:not(.wide) .rail-key { display: none; }
+.rail-tip { display: none; position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%); z-index: 60; pointer-events: none;
+  background: #1f2430; border: 1px solid #2f3440; border-radius: 6px; padding: 6px 10px; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,.45);
+  flex-direction: column; gap: 2px; text-align: left; }
+.rail-tip b { color: #fff; font-weight: 600; }
+.rail-tip small { color: #9aa0ac; }
+.rail:not(.wide) .rail-btn:hover .rail-tip, .rail:not(.wide) .rail-btn:focus-visible .rail-tip { display: flex; }
+.draw-hint { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; background: #1e2a44; color: #fff; border: 1px solid #2962ff;
+  border-radius: 20px; padding: 6px 14px; font-size: 12px; pointer-events: none; display: flex; gap: 10px; }
+.draw-hint span { color: #9fb4e0; }
+.rail-tip b { display: flex; align-items: center; gap: 8px; }
+.rail-tip kbd { font: 10px/1 system-ui; color: #9aa0ac; border: 1px solid #3a4050; border-radius: 3px; padding: 2px 4px; font-weight: 400; }

@@ -77,6 +77,29 @@ export function App() {
       .then(setIndicators).catch((e: unknown) => setError(msg(e)));
   }, [candles, specs, hidden, symbol, tf]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const undoDrawing = useCallback(() => setDrawingsBySymbol((d) => ({ ...d, [symbol]: (d[symbol] ?? []).slice(0, -1) })), [symbol]);
+  const clearDrawings = useCallback(() => {
+    const n = drawingsBySymbol[symbol]?.length ?? 0;
+    if (n && window.confirm(`Remove all ${n} drawing${n > 1 ? "s" : ""} from ${symbol}?`)) setDrawingsBySymbol((d) => ({ ...d, [symbol]: [] }));
+  }, [drawingsBySymbol, symbol]);
+
+  // Keyboard shortcuts (ignored while typing in a box).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "SELECT" || el.tagName === "TEXTAREA")) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undoDrawing(); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "escape" || k === "v") setTool("cursor");
+      else if (k === "h") setTool("hline");
+      else if (k === "t") setTool("trend");
+      else if (k === "n") setShowNews((s) => !s);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undoDrawing]);
+
   // News for the loaded bars.
   useEffect(() => {
     const first = candles[0], last = candles[candles.length - 1];
@@ -145,7 +168,7 @@ export function App() {
 
       <main className="main">
         <ToolRail tool={tool} onTool={setTool} drawings={drawings.length}
-          onClearDrawings={() => setDrawingsBySymbol((d) => ({ ...d, [symbol]: [] }))}
+          onClearDrawings={clearDrawings} onUndo={undoDrawing}
           specs={specs} selectedId={selectedSpec} onSelect={setSelectedSpec} hidden={hidden}
           onToggleHidden={(id) => setHidden((h) => { const n = new Set(h); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
           expanded={railWide} onToggleExpanded={() => setRailWide(!railWide)}
@@ -154,7 +177,7 @@ export function App() {
           {symbols.length === 0
             ? <div className="empty">No market data yet. Click <b>Import data</b> to load a CSV.</div>
             : <Chart candles={candles} indicators={indicators} specs={visibleSpecs}
-                news={news} tool={tool} drawings={drawings} onAddDrawing={(d) => setDrawingsBySymbol((all) => ({ ...all, [symbol]: [...(all[symbol] ?? []), d] }))} trades={result && result.request.symbol === symbol && result.request.timeframe === tf ? result.trades : []}
+                news={news} tool={tool} drawings={drawings} onAddDrawing={(d) => { setDrawingsBySymbol((all) => ({ ...all, [symbol]: [...(all[symbol] ?? []), d] })); setTool("cursor"); }} trades={result && result.request.symbol === symbol && result.request.timeframe === tf ? result.trades : []}
                 selectedTrade={selected} onNeedOlder={loadOlder} focus={focus} />}
         </section>
         <aside className="side">
