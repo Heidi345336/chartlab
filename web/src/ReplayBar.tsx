@@ -27,7 +27,7 @@ export function ReplayBar({ r, time, onRestart, target, onTarget }: { r: R; time
         {target && onTarget && <ChartTargetToggle value={target} onChange={onTarget} />}
         <span className="rp-time">{time ? new Date(time * 1000).toISOString().slice(0, 16).replace("T", " ") : ""} UTC</span>
         <button title="Play / pause (Space)" onClick={() => r.setPlaying(!s.playing)}>{s.playing ? "❚❚" : "▶"}</button>
-        <button title="Jump forward (→)" onClick={() => r.advance(jump)}>▶|</button>
+        <button className="rp-next" title="Replay further: show the next bar, or jump by the amount picked next to it (→ key)" onClick={() => r.advance(jump)}>Next ▶|</button>
         <select value={jump} title="How far ▶| and → jump" onChange={(e) => setJump(Number(e.target.value))}>
           {JUMPS.map((j) => <option key={j.sec} value={j.sec}>+{j.label}</option>)}
         </select>

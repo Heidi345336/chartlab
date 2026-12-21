@@ -30,9 +30,9 @@ export function useReplay(candles: Candle[], costs: ManualCosts, needMore: () =>
 
   const start = useCallback((fromTime?: number) => {
     const cs = cRef.current;
-    let cut = cs.length - 300;
+    let cut = Math.max(0, cs.length - 300);
     if (fromTime !== undefined) { const i = cs.findIndex((c) => c.time >= fromTime); if (i >= 0) cut = i; }
-    setS({ active: true, cut: Math.max(50, Math.min(cut, cs.length - 1)), playing: false, speed: s.speed, pos: null, trades: [], balance: START_BALANCE });
+    setS({ active: true, cut: Math.max(0, Math.min(cut, cs.length - 1)), playing: false, speed: s.speed, pos: null, trades: [], balance: START_BALANCE });
   }, [s.speed]);
   const stop = useCallback(() => setS((r) => ({ ...r, active: false, playing: false, pos: null })), []);
 

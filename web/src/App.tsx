@@ -158,7 +158,7 @@ export function App() {
       if (pageRef.current.on && (k === "arrowleft" || k === "arrowright")) { e.preventDefault(); (k === "arrowleft" ? pageRef.current.pagePrev : pageRef.current.pageNext)(); return; }
       if (replayRef.current.s.active) {
         if (k === " ") { e.preventDefault(); replayRef.current.setPlaying(!replayRef.current.s.playing); return; }
-        if (k === "arrowright") { e.preventDefault(); (document.querySelector(".replay-bar button[title^='Jump']") as HTMLButtonElement | null)?.click(); return; }
+        if (k === "arrowright") { e.preventDefault(); (document.querySelector(".replay-bar .rp-next") as HTMLButtonElement | null)?.click(); return; }
         if (k === "b") { replayRef.current.order("long"); return; }
         if (k === "s") { replayRef.current.order("short"); return; }
       }
