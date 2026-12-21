@@ -4,6 +4,11 @@ import {
   type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time, type UTCTimestamp,
 } from "lightweight-charts";
 import type { Candle, IndicatorResult, IndicatorSpec, Trade } from "@chartlab/contract";
+import type { Tool } from "./ToolRail.js";
+
+export type Drawing =
+  | { type: "hline"; price: number; color: string }
+  | { type: "trend"; a: { time: number; price: number }; b: { time: number; price: number }; color: string };
 
 interface Props {
   candles: Candle[];
@@ -15,11 +20,21 @@ interface Props {
   onNeedOlder: () => void;
   /** When this changes, the chart scrolls to show this time. */
   focus: { time: number; seq: number } | null;
+  tool: Tool;
+  drawings: Drawing[];
+  onAddDrawing: (d: Drawing) => void;
 }
 
 const ts = (t: number) => t as UTCTimestamp;
 
-export function Chart({ candles, indicators, specs, trades, selectedTrade, onNeedOlder, focus }: Props) {
+export function Chart({ candles, indicators, specs, trades, selectedTrade, onNeedOlder, focus, tool, drawings, onAddDrawing }: Props) {
+  const toolRef = useRef(tool);
+  toolRef.current = tool;
+  const addRef = useRef(onAddDrawing);
+  addRef.current = onAddDrawing;
+  const pendingTrend = useRef<{ time: number; price: number } | null>(null);
+  const drawLines = useRef<IPriceLine[]>([]);
+  const drawSeries = useRef<ISeriesApi<"Line">[]>([]);
   const box = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -50,23 +65,55 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
       upColor: "#26a69a", downColor: "#ef5350", borderVisible: false, wickUpColor: "#26a69a", wickDownColor: "#ef5350",
     });
     chartRef.current = chart;
-    // Free vertical movement: the price scale stops auto-fitting once you drag the chart up or down.
+    candleRef.current = series;
+    markersRef.current = createSeriesMarkers(series, []);
     const el = box.current;
-    let downY: number | null = null;
-    const onDown = (e: MouseEvent) => { downY = e.clientY; };
-    const onMove = (e: MouseEvent) => {
-      if (downY === null || Math.abs(e.clientY - downY) < 4) return;
-      chart.priceScale("right").applyOptions({ autoScale: false });
-      downY = null;
+
+    // Mouse handling on the chart itself:
+    // - dragging up or down switches off price auto-fit, so the chart moves freely in every direction;
+    // - a click (press and release without moving) with a drawing tool places a point.
+    //   Read straight from the mouse so quick clicks are never lost.
+    let down: { x: number; y: number; range: { from: number; to: number } | null } | null = null;
+    let vertical = false;
+    const onDown = (e: MouseEvent) => {
+      const r = chart.priceScale("right").getVisibleRange();
+      down = { x: e.clientX, y: e.clientY, range: r ? { from: r.from, to: r.to } : null };
+      vertical = false;
     };
-    const onUp = () => { downY = null; };
+    const onMove = (e: MouseEvent) => {
+      if (!down || !down.range || (e.buttons & 1) === 0) return;
+      const dy = e.clientY - down.y;
+      if (!vertical && Math.abs(dy) < 4) return;
+      const rect = el.getBoundingClientRect();
+      if (down.x - rect.left > chart.paneSize(0).width) return; // dragging the price scale itself: library stretches it
+      if (!vertical) { chart.priceScale("right").applyOptions({ autoScale: false }); vertical = true; }
+      const perPx = (down.range.to - down.range.from) / chart.paneSize(0).height;
+      chart.priceScale("right").setVisibleRange({ from: down.range.from + dy * perPx, to: down.range.to + dy * perPx });
+    };
+    const onUp = (e: MouseEvent) => {
+      const d = down;
+      down = null;
+      const t = toolRef.current;
+      if (!d || t === "cursor" || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
+      const r = el.getBoundingClientRect();
+      const x = e.clientX - r.left, y = e.clientY - r.top;
+      if (x > chart.paneSize(0).width || y > chart.paneSize(0).height) return; // on a scale, not the price pane
+      const price = series.coordinateToPrice(y);
+      if (price === null) return;
+      if (t === "hline") { addRef.current({ type: "hline", price, color: "#e6eef6" }); return; }
+      const time = chart.timeScale().coordinateToTime(x);
+      if (time === null) return;
+      const pt = { time: time as number, price };
+      if (!pendingTrend.current) { pendingTrend.current = pt; return; }
+      const a = pendingTrend.current;
+      pendingTrend.current = null;
+      if (a.time !== pt.time) addRef.current({ type: "trend", a, b: pt, color: "#e6eef6" });
+    };
     el.addEventListener("mousedown", onDown);
     el.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
-    candleRef.current = series;
-    markersRef.current = createSeriesMarkers(series, []);
     chart.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r && r.from < 30) olderRef.current(); });
-    return () => { el.removeEventListener("mousedown", onDown); el.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); chart.remove(); chartRef.current = null; candleRef.current = null; lineRefs.current = []; };
+    return () => { el.removeEventListener("mousedown", onDown); el.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); chart.remove(); chartRef.current = null; candleRef.current = null; lineRefs.current = []; drawSeries.current = []; drawLines.current = []; priceLines.current = []; markersRef.current = null; };
   }, []);
 
   // Candles. Keeps the view steady when older bars are added on the left.
@@ -151,6 +198,26 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
     if (selectedTrade.tp !== null) add(selectedTrade.tp, "#4caf50", "TP");
   }, [selectedTrade]);
 
+  // Drawings.
+  useEffect(() => { pendingTrend.current = null; }, [tool]);
+  useEffect(() => {
+    const chart = chartRef.current, s = candleRef.current;
+    if (!chart || !s) return;
+    for (const l of drawLines.current) s.removePriceLine(l);
+    for (const x of drawSeries.current) chart.removeSeries(x);
+    drawLines.current = []; drawSeries.current = [];
+    for (const d of drawings) {
+      if (d.type === "hline") {
+        drawLines.current.push(s.createPriceLine({ price: d.price, color: d.color, lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: true }));
+      } else {
+        const [p, q] = d.a.time < d.b.time ? [d.a, d.b] : [d.b, d.a];
+        const ls = chart.addSeries(LineSeries, { color: d.color, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null }, 0);
+        ls.setData([{ time: ts(p.time), value: p.price }, { time: ts(q.time), value: q.price }]);
+        drawSeries.current.push(ls);
+      }
+    }
+  }, [drawings, candles]);
+
   // Scroll to a time on request.
   useEffect(() => {
     const chart = chartRef.current;
@@ -163,7 +230,7 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
 
   return (
     <>
-      <div ref={box} className="chart" />
+      <div ref={box} className={`chart ${tool !== "cursor" ? "drawing" : ""}`} />
       <a className="brand-logo" href="https://www.pueanalytics.com" target="_blank" rel="noreferrer" title="PUE Analytics">
         <img src="/brand/pue-analytics.svg" alt="PUE Analytics" />
       </a>

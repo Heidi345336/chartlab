@@ -4,5 +4,6 @@ import { browserApi } from "./local/browserApi.js";
 
 export type { SymbolEntry } from "./apiTypes.js";
 
-/** The hosted site (built with --mode static) runs everything in the browser; the local app uses the server. */
-export const api: Api = import.meta.env.MODE === "static" ? browserApi : serverApi;
+/** Local app (Vite dev server, started by the launcher) talks to the ChartLab server.
+ *  Any production build — the hosted site — runs everything in the browser. */
+export const api: Api = import.meta.env.DEV ? serverApi : browserApi;

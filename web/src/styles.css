@@ -67,3 +67,66 @@ th, td { padding: 3px 8px; border-bottom: 1px solid #1c1f26; white-space: nowrap
 .brand-logo { position: absolute; left: 12px; bottom: 34px; z-index: 5; opacity: .85; line-height: 0; }
 .brand-logo:hover { opacity: 1; }
 .brand-logo img { height: 18px; width: auto; }
+.about-btn { background: transparent; border-color: transparent; color: #7d8390; }
+.modal a { color: #4f8cff; }
+/* ---- left rail (Power BI style) ---- */
+.rail { width: 48px; flex-shrink: 0; border-right: 1px solid #23262f; background: #12151b; display: flex; flex-direction: column; padding: 6px 4px; gap: 2px; overflow-y: auto; transition: width .15s; }
+.rail.wide { width: 190px; }
+.rail-sec { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: #5d6370; padding: 10px 8px 4px; white-space: nowrap; overflow: hidden; }
+.rail:not(.wide) .rail-sec { visibility: hidden; height: 6px; padding: 4px 0; border-top: 1px solid #23262f; }
+.rail-btn { display: flex; align-items: center; gap: 10px; width: 100%; background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 7px 8px; text-align: left; white-space: nowrap; overflow: hidden; color: #b8bcc6; }
+.rail-btn:hover { background: #1b1f28; border-color: transparent; }
+.rail-btn.on, .rail-ind.on > .rail-btn { background: #1e2a44; color: #fff; }
+.rail-btn svg { width: 18px; height: 18px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.rail:not(.wide) .rail-btn > span:not(.swatch) { display: none; }
+.rail-ind { display: flex; align-items: center; }
+.rail-ind .eye { background: transparent; border: none; color: #7d8390; padding: 2px 6px; font-size: 10px; }
+.rail-empty { color: #5d6370; padding: 4px 8px; font-size: 12px; }
+.swatch { width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0; display: inline-block; margin: 0 2px; }
+.chart.drawing { cursor: crosshair; }
+/* ---- indicators button + picker ---- */
+.ind-btn { display: flex; align-items: center; gap: 6px; }
+.ind-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.picker { background: #161920; border: 1px solid #2f3440; border-radius: 10px; width: 520px; max-height: 70vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.picker-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 0; }
+.picker-head h3 { margin: 0; }
+.picker-head .x { background: transparent; border: none; font-size: 20px; color: #9aa0ac; }
+.picker-search { margin: 10px 14px; padding: 9px 12px; font-size: 14px; }
+.picker-list { overflow-y: auto; padding: 0 8px 10px; }
+.picker-item { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 8px 10px; }
+.picker-item.on { background: #1e2a44; }
+.picker-item b { color: #fff; font-weight: 500; }
+.picker-item b span { color: #7d8390; font-weight: 400; margin-left: 6px; }
+.picker-item small { color: #8a909c; }
+/* ---- properties ---- */
+.prop-title { display: flex; align-items: center; gap: 8px; color: #fff; font-weight: 500; }
+.color-full { width: 100%; height: 30px; padding: 2px; }
+button.danger { width: 100%; margin-top: 6px; color: #ff8a80; border-color: #4a2626; background: transparent; }
+button.danger:hover { border-color: #ef5350; }
+/* ---- date picker ---- */
+.dp { position: relative; }
+.dp-input { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 128px; width: 100%; text-align: left; }
+.dp-input.dp-empty span { color: #6c7280; }
+.dp-input svg { color: #7d8390; }
+.dp-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 50; width: 268px; background: #161920; border: 1px solid #2f3440; border-radius: 10px; padding: 10px; box-shadow: 0 16px 40px rgba(0,0,0,.55); }
+.panel .dp-pop { left: auto; right: 0; }
+.dp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.dp-nav { width: 30px; height: 30px; padding: 0; font-size: 20px; line-height: 1; background: transparent; border-color: transparent; color: #c9ccd3; border-radius: 6px; }
+.dp-nav:hover { background: #1f2430; }
+.dp-title { background: transparent; border-color: transparent; color: #fff; font-weight: 600; }
+.dp-title:hover { background: #1f2430; }
+.dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.dp-dow { text-align: center; color: #6c7280; font-size: 11px; padding: 4px 0; }
+.dp-day { padding: 0; height: 32px; background: transparent; border: 1px solid transparent; border-radius: 6px; color: #d7dae0; }
+.dp-day:hover { background: #1f2430; border-color: transparent; }
+.dp-day.out { color: #4a4f5a; }
+.dp-day.today { border-color: #2f3c55; }
+.dp-day.sel { background: #2962ff; color: #fff; }
+.dp-years { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.dp-years button { background: transparent; border-color: transparent; padding: 8px 0; }
+.dp-years button:hover { background: #1f2430; }
+.dp-years button.on { background: #2962ff; color: #fff; }
+.dp-foot { display: flex; justify-content: space-between; margin-top: 8px; border-top: 1px solid #23262f; padding-top: 8px; }
+.dp-foot button { background: transparent; border-color: transparent; color: #4f8cff; }
+.toolbar > *, .toolbar button { white-space: nowrap; flex-shrink: 0; }
+.modal-bg { z-index: 100; }

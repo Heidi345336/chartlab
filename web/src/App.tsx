@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TIMEFRAME_SECONDS, type BacktestResult, type Candle, type IndicatorResult, type IndicatorSpec, type Timeframe, type Trade } from "@chartlab/contract";
 import { api, type SymbolEntry } from "./api.js";
-import { Chart } from "./Chart.js";
-import { IndicatorPanel } from "./IndicatorPanel.js";
+import { Chart, type Drawing } from "./Chart.js";
+import { ToolRail, type Tool } from "./ToolRail.js";
+import { IndicatorPicker } from "./IndicatorPicker.js";
+import { PropertiesPanel } from "./PropertiesPanel.js";
+import { DatePicker } from "./DatePicker.js";
+import { newSpec } from "./indicatorCatalog.js";
 import { BacktestPanel } from "./BacktestPanel.js";
 import { Results } from "./Results.js";
 import { ImportDialog } from "./ImportDialog.js";
@@ -25,7 +29,17 @@ export function App() {
   const [focus, setFocus] = useState<{ time: number; seq: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showImport, setShowImport] = useState(false);
+  const [showAbout, setShowAbout] = useState(false);
+  const [showPicker, setShowPicker] = useState(false);
+  const [selectedSpec, setSelectedSpec] = useState<string | null>(null);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [tool, setTool] = useState<Tool>("cursor");
+  const [drawingsBySymbol, setDrawingsBySymbol] = useState<Record<string, Drawing[]>>({});
+  const [railWide, setRailWide] = useState(true);
+  const [gotoDate, setGotoDate] = useState("");
   const loadingOlder = useRef(false);
+  const drawings = drawingsBySymbol[symbol] ?? [];
+  const visibleSpecs = specs.filter((s) => !hidden.has(s.id));
 
   const loadSymbols = useCallback(async () => {
     try {
@@ -57,9 +71,9 @@ export function App() {
   useEffect(() => {
     const last = candles[candles.length - 1];
     if (!symbol || !last) { setIndicators([]); return; }
-    api.indicators({ symbol, timeframe: tf, limit: candles.length, to: last.time, specs })
+    api.indicators({ symbol, timeframe: tf, limit: candles.length, to: last.time, specs: visibleSpecs })
       .then(setIndicators).catch((e: unknown) => setError(msg(e)));
-  }, [candles, specs, symbol, tf]);
+  }, [candles, specs, hidden, symbol, tf]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadOlder = useCallback(() => {
     const first = candles[0];
@@ -101,36 +115,63 @@ export function App() {
             <button key={t} className={t === tf ? "on" : ""} onClick={() => setTf(t)}>{t}</button>
           ))}
         </div>
-        <label className="goto">Go to
-          <input type="date" onChange={(e) => {
-            const d = e.target.valueAsNumber;
-            if (!Number.isFinite(d)) return;
-            const t = d / 1000 + 86400;
+        <div className="goto">Go to
+          <DatePicker value={gotoDate} placeholder="Date" onChange={(v) => {
+            setGotoDate(v);
+            if (!v) return;
+            const t = Date.parse(`${v}T00:00:00Z`) / 1000;
             loadCandles(t + TIMEFRAME_SECONDS[tf] * 200).then(() => setFocus((f) => ({ time: t, seq: (f?.seq ?? 0) + 1 }))).catch((er: unknown) => setError(msg(er)));
           }} />
-        </label>
+        </div>
         <button onClick={() => loadCandles().catch((e: unknown) => setError(msg(e)))}>Latest</button>
+        <button className="ind-btn" onClick={() => setShowPicker(true)}>
+          <svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 8-9" /></svg>Indicators
+        </button>
         <span className="spacer" />
-        <a className="credit" href="https://www.tradingview.com/" target="_blank" rel="noreferrer">Charts by TradingView</a>
+        <button className="about-btn" onClick={() => setShowAbout(true)}>About</button>
         <button onClick={() => setShowImport(true)}>Import data</button>
       </header>
 
       {error && <div className="error" onClick={() => setError(null)}>{error} <span>(click to close)</span></div>}
 
       <main className="main">
+        <ToolRail tool={tool} onTool={setTool} drawings={drawings.length}
+          onClearDrawings={() => setDrawingsBySymbol((d) => ({ ...d, [symbol]: [] }))}
+          specs={specs} selectedId={selectedSpec} onSelect={setSelectedSpec} hidden={hidden}
+          onToggleHidden={(id) => setHidden((h) => { const n = new Set(h); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
+          expanded={railWide} onToggleExpanded={() => setRailWide(!railWide)} />
         <section className="chart-wrap">
           {symbols.length === 0
             ? <div className="empty">No market data yet. Click <b>Import data</b> to load a CSV.</div>
-            : <Chart candles={candles} indicators={indicators} specs={specs} trades={result && result.request.symbol === symbol && result.request.timeframe === tf ? result.trades : []}
+            : <Chart candles={candles} indicators={indicators} specs={visibleSpecs}
+                tool={tool} drawings={drawings} onAddDrawing={(d) => setDrawingsBySymbol((all) => ({ ...all, [symbol]: [...(all[symbol] ?? []), d] }))} trades={result && result.request.symbol === symbol && result.request.timeframe === tf ? result.trades : []}
                 selectedTrade={selected} onNeedOlder={loadOlder} focus={focus} />}
         </section>
         <aside className="side">
-          <IndicatorPanel specs={specs} onChange={setSpecs} />
+          <PropertiesPanel spec={specs.find((s) => s.id === selectedSpec) ?? null}
+            onChange={(s) => setSpecs((all) => all.map((x) => (x.id === s.id ? s : x)))}
+            onRemove={() => { setSpecs((all) => all.filter((x) => x.id !== selectedSpec)); setSelectedSpec(null); }} />
           <BacktestPanel symbol={symbol} lastPrice={candles[candles.length - 1]?.close ?? null} timeframe={tf} onResult={onResult} onError={setError} />
         </aside>
       </main>
 
       {result && <Results result={result} selected={selected} onSelect={(t) => void showTrade(t)} />}
+      {showAbout && (
+        <div className="modal-bg" onClick={() => setShowAbout(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3>ChartLab</h3>
+            <p>A free charting and backtesting tool by <a href="https://www.pueanalytics.com" target="_blank" rel="noreferrer">PUE Analytics</a>.</p>
+            <p className="hint">Open-source components: chart drawing uses the Lightweight Charts™ library by <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView</a> (Apache 2.0).</p>
+            <div className="row"><button onClick={() => setShowAbout(false)}>Close</button></div>
+          </div>
+        </div>
+      )}
+      {showPicker && <IndicatorPicker onClose={() => setShowPicker(false)} onPick={(e) => {
+        const s = newSpec(e, specs);
+        setSpecs((all) => [...all, s]);
+        setSelectedSpec(s.id);
+        setShowPicker(false);
+      }} />}
       {showImport && <ImportDialog onClose={() => setShowImport(false)} onImported={(s) => { setShowImport(false); void loadSymbols().then(() => setSymbol(s)); }} />}
     </div>
   );

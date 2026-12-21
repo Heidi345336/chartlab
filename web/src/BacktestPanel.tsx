@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { BacktestResult, BotInfo, CostSettings, Timeframe } from "@chartlab/contract";
 import { api } from "./api.js";
+import { DatePicker } from "./DatePicker.js";
 
 interface Props { symbol: string; lastPrice: number | null; timeframe: Timeframe; onResult: (r: BacktestResult) => void; onError: (m: string) => void }
 
@@ -56,8 +57,8 @@ export function BacktestPanel({ symbol, lastPrice, timeframe, onResult, onError 
       </div>
       <h4>Dates (blank = all data)</h4>
       <div className="grid2">
-        <label>From<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label>To<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        <label>From<DatePicker value={from} onChange={setFrom} placeholder="Start" /></label>
+        <label>To<DatePicker value={to} onChange={setTo} placeholder="End" /></label>
       </div>
       <h4>Costs (price units)</h4>
       <label className="check"><input type="checkbox" checked={costs.useBarSpread} onChange={(e) => setCosts({ ...costs, useBarSpread: e.target.checked })} /> Use each bar's real spread</label>
