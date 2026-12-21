@@ -97,7 +97,7 @@ export const pullback5 = defineBot({
         const crossed = d === 1 ? e20 > e50 && a1 <= b1 : e20 < e50 && a1 >= b1;
         if (!crossed) return;
         st.phase = 2; st.placedAt = i; st.noted = false; st.stop = NaN;
-        ctx.note(`5m move: EMA${p.fast} crossed ${d === 1 ? "above" : "below"} EMA${p.slow} - waiting for EMA${p.slow}`, "setup", e50);
+        ctx.note(`5m move: EMA${p.fast} crossed ${d === 1 ? "above" : "below"} EMA${p.slow} - waiting for EMA${p.entryEma}`, "setup", e50);
       } else {
         const sw = d === 1 ? st.highs[st.highs.length - 1] : st.lows[st.lows.length - 1];
         const prev = cs[i - 1]!;
@@ -105,7 +105,7 @@ export const pullback5 = defineBot({
         const broke = d === 1 ? bar.close > sw.p && prev.close <= sw.p : bar.close < sw.p && prev.close >= sw.p;
         if (!broke || (d === 1 ? e20 <= e50 : e20 >= e50)) return;
         st.phase = 2; st.placedAt = i; st.noted = false; st.stop = NaN;
-        ctx.note(`5m move: broke swing ${d === 1 ? "high" : "low"} ${f2(sw.p)} - waiting for EMA${p.slow}`, "setup", sw.p);
+        ctx.note(`5m move: broke swing ${d === 1 ? "high" : "low"} ${f2(sw.p)} - waiting for EMA${p.entryEma}`, "setup", sw.p);
       }
     }
 
@@ -141,6 +141,6 @@ export const pullback5 = defineBot({
     const tgt = Number.isNaN(lvl) ? { tpR: p.tpR } : { tp: lvl };
     const order = { type: "limit" as const, price, sl: stop, ...tgt, expiryBars: 1, tag: d === 1 ? "Pullback buy" : "Pullback sell" };
     if (d === 1) ctx.buy(order); else ctx.sell(order);
-    if (first) { ctx.note(`Limit ${d === 1 ? "buy" : "sell"} at EMA${p.slow} ${f2(price)}, SL ${f2(stop)} (risk ${f2(risk)}), ${Number.isNaN(lvl) ? `${p.tpR}R` : `TP last week's level ${f2(lvl)} (${f2(Math.abs(lvl - price) / risk)}R)`}`, "order", price); }
+    if (first) { ctx.note(`Limit ${d === 1 ? "buy" : "sell"} at EMA${p.entryEma} ${f2(price)}, SL ${f2(stop)} (risk ${f2(risk)}), ${Number.isNaN(lvl) ? `${p.tpR}R` : `TP last week's level ${f2(lvl)} (${f2(Math.abs(lvl - price) / risk)}R)`}`, "order", price); }
   },
 });
