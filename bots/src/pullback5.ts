@@ -17,24 +17,30 @@ interface St {
   lastH1: number; emaLen: number; f1: Float64Array; s1: Float64Array;
   phase: 0 | 1 | 2; dir: number; armedAt: number; placedAt: number; stop: number; noted: boolean;
   highs: { i: number; p: number }[]; lows: { i: number; p: number }[]; tradedWeek: number;
+  week: number; wOpen: number; pOpen: number; pClose: number;
 }
 const state = runState<St>(() => ({
   lastH1: -1, emaLen: 0, f1: new Float64Array(0), s1: new Float64Array(0),
   phase: 0, dir: 0, armedAt: 0, placedAt: 0, stop: NaN, noted: false, highs: [], lows: [], tradedWeek: -1,
+  week: -1, wOpen: NaN, pOpen: NaN, pClose: NaN,
 }));
 const f2 = (n: number) => n.toFixed(2);
 
 export const pullback5 = defineBot({
   id: "pullback-5m",
   name: "1H trend, 5m pullback",
-  description: "Your 1H EMA20/50 trend + 5m pullback: 1H candle touches the 1H EMA20, the 5m EMA20 crosses the 50 in the trend direction (moveType 0 = 5m break of structure instead), limit order at the 5m EMA50, stop beyond 5m structure (not tighter than 1 ATR), 10R. First trade of the week only. Every setup step is listed in Setups and marked on the chart. Run on M5.",
-  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 1, moveType: 1 },
+  description: "Your 1H EMA20/50 trend + 5m pullback: 1H candle touches the 1H EMA20 (armClose 1 = must close back past it), the 5m EMA20 crosses the 50 in the trend direction (moveType 0 = 5m break of structure instead), limit order at the 5m EMA50, stop beyond 5m structure (not tighter than 1 ATR), 10R (tpLevel 1 = target last week's open/close when it's 1.5R+ away). First trade of the week only. Every setup step is listed in Setups and marked on the chart. Run on M5.",
+  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 1, moveType: 1, armClose: 0, tpLevel: 0, minLevelR: 1.5 },
   onBar(ctx) {
     const p = ctx.inputs, cs = ctx.candles, i = ctx.index, bar = ctx.bar;
     const sec = chartSeconds(cs, i);
     if (sec > 300) return;
     const st = state(cs, i);
     const wk = serverWeek(bar.time);
+    if (wk !== st.week) {
+      if (st.week !== -1 && i > 0) { st.pOpen = st.wOpen; st.pClose = cs[i - 1]!.close; }
+      st.week = wk; st.wOpen = bar.open;
+    }
 
     // Confirm 5m fractal swings (pivot bars each side).
     const P = p.pivot, k = i - P;
@@ -65,7 +71,10 @@ export const pullback5 = defineBot({
         const trend = f > s ? 1 : f < s ? -1 : 0;
         if (st.phase && trend !== st.dir) { reset("1H trend flipped - setup dropped"); }
         if (st.phase === 0 && trend) {
-          const touch = trend === 1 ? c.low <= f && c.close > f : c.high >= f && c.close < f;
+          // armClose 1: close back on the trend side of the EMA20. armClose 0: a touch is enough, as long as it closes on the trend side of the EMA50.
+          const touch = p.armClose
+            ? (trend === 1 ? c.low <= f && c.close > f : c.high >= f && c.close < f)
+            : (trend === 1 ? c.low <= f && c.close > s : c.high >= f && c.close < s);
           if (touch) {
             st.phase = 1; st.dir = trend; st.armedAt = i;
             ctx.note(`1H touched EMA${p.fast} - looking for 5m ${trend === 1 ? "buy" : "sell"} move`, "setup", f);
@@ -121,8 +130,17 @@ export const pullback5 = defineBot({
     const first = Number.isNaN(st.stop);
     st.stop = stop;
     if (ctx.pendingOrders) ctx.cancelPending();
-    const order = { type: "limit" as const, price, sl: stop, tpR: p.tpR, expiryBars: 1, tag: d === 1 ? "Pullback buy" : "Pullback sell" };
+    // tpLevel 1: target last week's open or close if one lies ahead at least minLevelR away (else tpR).
+    const risk = Math.abs(price - stop);
+    let lvl = NaN;
+    if (p.tpLevel) for (const L of [st.pOpen, st.pClose]) {
+      if (!Number.isFinite(L)) continue;
+      const dist = d === 1 ? L - price : price - L;
+      if (dist >= p.minLevelR * risk && (Number.isNaN(lvl) || Math.abs(L - price) < Math.abs(lvl - price))) lvl = L;
+    }
+    const tgt = Number.isNaN(lvl) ? { tpR: p.tpR } : { tp: lvl };
+    const order = { type: "limit" as const, price, sl: stop, ...tgt, expiryBars: 1, tag: d === 1 ? "Pullback buy" : "Pullback sell" };
     if (d === 1) ctx.buy(order); else ctx.sell(order);
-    if (first) { ctx.note(`Limit ${d === 1 ? "buy" : "sell"} at EMA${p.slow} ${f2(price)}, SL ${f2(stop)} (risk ${f2(Math.abs(price - stop))}), ${p.tpR}R`, "order", price); }
+    if (first) { ctx.note(`Limit ${d === 1 ? "buy" : "sell"} at EMA${p.slow} ${f2(price)}, SL ${f2(stop)} (risk ${f2(risk)}), ${Number.isNaN(lvl) ? `${p.tpR}R` : `TP last week's level ${f2(lvl)} (${f2(Math.abs(lvl - price) / risk)}R)`}`, "order", price); }
   },
 });
