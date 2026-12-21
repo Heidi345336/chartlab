@@ -161,3 +161,39 @@ describe("candle levels", () => {
     expect(cH!.values).toEqual([null, null, 13, 14, 14, 15]);    // current high grows during the day
   });
 });
+
+import { PINE_TEMPLATE, pineBot } from "../src/pine.js";
+describe("pine strategies", () => {
+  const bars = Array.from({ length: 400 }, (_, i) => {
+    const c = 100 + 10 * Math.sin(i / 15);
+    return { time: i * 3600, open: c - 0.2, high: c + 1, low: c - 1, close: c, spread: 0 };
+  });
+  const costs = { useBarSpread: false, fixedSpread: 0, commission: 0, slippage: 0 };
+  it("runs the template: inputs, crosses, long and short with exits", () => {
+    const bot = pineBot(PINE_TEMPLATE, "p1");
+    expect(bot.name).toBe("Pine EMA cross");
+    expect(bot.inputs).toEqual({ fastLen: 20, slowLen: 50, atrMult: 1.5, rr: 2 });
+    const { trades } = runBacktest(bars, bot, bot.inputs, costs);
+    expect(trades.length).toBeGreaterThan(3);
+    expect(trades.some((t) => t.side === "long")).toBe(true);
+    expect(trades.some((t) => t.side === "short")).toBe(true);
+    // limit= is an absolute price set at the signal bar; the fill is the next open, so the result is near (not exactly) 2R
+    for (const t of trades.filter((t) => t.exitReason === "tp")) expect(t.r).toBeGreaterThan(1.5);
+  });
+  it("reverses on an opposite entry and explains unsupported code", () => {
+    const rev = `//@version=5
+strategy("Flip")
+len = input.int(10)
+m = ta.sma(close, len)
+if close > m and close[1] <= m[1]
+    strategy.entry("L", strategy.long)
+else if close < m and close[1] >= m[1]
+    strategy.entry("S", strategy.short)
+plot(m)`;
+    const bot = pineBot(rev, "p2");
+    const { trades } = runBacktest(bars, bot, bot.inputs, costs);
+    expect(trades.filter((t) => t.exitReason === "close").length).toBeGreaterThan(0);
+    expect(() => pineBot(`strategy("x")\nfor i = 0 to 3\n    x = 1`, "p3")).toThrow(/line 2.*loops/);
+    expect(() => pineBot(`strategy("x")\nv = ta.vwap(close)\nif v > 0\n    strategy.entry("L", strategy.long)`, "p4").onBar({} as never)).toThrow();
+  });
+});

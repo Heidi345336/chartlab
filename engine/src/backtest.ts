@@ -144,7 +144,7 @@ export function runBacktest(
 
     // 3) Bot sees the closed bar.
     const place = (side: Side) => (req: OrderRequest) => {
-      if (pos) return;
+      if (pos && !closeRequested) return; // closing this bar? then a new order may follow (a reversal)
       const type = req.type ?? "market";
       pending.push({ side, type, price: req.price ?? null, req, placedIndex: i });
     };

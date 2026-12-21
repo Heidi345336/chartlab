@@ -242,3 +242,7 @@ button.danger:hover { border-color: #ef5350; }
 .lv-box input { display: none; }
 .lv-box.lv-H.on { border-color: #26a69a; color: #26a69a; } .lv-box.lv-L.on { border-color: #ef5350; color: #ef5350; }
 .lv-box.lv-O.on { border-color: #b0b6c3; } .lv-box.lv-C.on { border-color: #f0b90b; color: #f0b90b; }
+.bot-lang { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.bot-lang button { font-size: 12px; padding: 3px 9px; }
+.lang-tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; }
+.lang-tag.ts { background: #1e3a6e; color: #9fc0ff; } .lang-tag.pine { background: #1f4d3a; color: #7fe0b0; }

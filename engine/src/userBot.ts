@@ -2,6 +2,7 @@
 // The code runs in the user's own browser (or their own local server); it only sees the bot API.
 import { transform } from "sucrase";
 import type { BotDefinition } from "@chartlab/contract";
+import { isPine, pineBot } from "./pine.js";
 
 export const BOT_TEMPLATE = `import { defineBot } from "@chartlab/contract";
 
@@ -24,6 +25,7 @@ export default defineBot({
 
 /** Compiles bot code. Throws an Error with a plain message when the code is not a valid bot. */
 export function compileBot(code: string, id: string): BotDefinition {
+  if (isPine(code)) return pineBot(code, id);
   let js: string;
   try {
     js = transform(code, { transforms: ["typescript", "imports"] }).code;
