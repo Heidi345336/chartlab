@@ -230,3 +230,7 @@ button.danger:hover { border-color: #ef5350; }
 .rp-start { margin-top: 5px; }
 .rp-start input[type=time] { width: 84px; font-size: 12px; padding: 2px 4px; }
 .rp-utc { color: #6c7280; }
+.page-bar { position: absolute; left: 50%; top: 44px; transform: translateX(-50%); z-index: 8; display: flex; align-items: center; gap: 8px;
+  background: rgba(18,21,27,.96); border: 1px solid #2f3440; border-radius: 8px; padding: 5px 10px; box-shadow: 0 8px 24px rgba(0,0,0,.5); font-size: 12px; white-space: nowrap; }
+.page-bar button, .page-bar select { padding: 3px 9px; font-size: 12px; }
+.page-label { min-width: 160px; text-align: center; font-weight: 600; color: #fff; }

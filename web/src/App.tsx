@@ -7,6 +7,8 @@ import { DrawingProps } from "./DrawingProps.js";
 import { useReplay } from "./useReplay.js";
 import { ReplayBar } from "./ReplayBar.js";
 import { MiniPane } from "./MiniPane.js";
+import { PageBar, type PageUnit } from "./PageBar.js";
+import { bucketStart } from "@chartlab/engine";
 import { ToolRail, type Tool } from "./ToolRail.js";
 import { IndicatorPicker } from "./IndicatorPicker.js";
 import { PropertiesPanel } from "./PropertiesPanel.js";
@@ -38,6 +40,11 @@ export function App() {
   const [wide, setWide] = useState(false);
   const [sideOpen, setSideOpen] = useState(true);
   const [layout, setLayout] = useState<1 | 2 | 3 | 4>(1);
+  // Page mode: only one day / week / month of bars is on the chart.
+  const [page, setPage] = useState<{ start: number; unit: PageUnit } | null>(null);
+  const [fitSeq, setFitSeq] = useState(0);
+  const pageOn = useRef(false);
+  pageOn.current = page !== null;
   const toggleFull = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen(); };
   const [showPicker, setShowPicker] = useState(false);
   const [selectedSpec, setSelectedSpec] = useState<string | null>(null);
@@ -99,6 +106,7 @@ export function App() {
 
   useEffect(() => {
     setError(null);
+    if (pageOn.current) return; // page mode loads its own bars
     loadCandles().catch((e: unknown) => setError(msg(e)));
   }, [loadCandles]);
 
@@ -129,6 +137,7 @@ export function App() {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
       if ((k === "delete" || k === "backspace") && selRef.current) { e.preventDefault(); deleteDrawing(selRef.current); return; }
+      if (pageRef.current.on && (k === "arrowleft" || k === "arrowright")) { e.preventDefault(); (k === "arrowleft" ? pageRef.current.pagePrev : pageRef.current.pageNext)(); return; }
       if (replayRef.current.s.active) {
         if (k === " ") { e.preventDefault(); replayRef.current.setPlaying(!replayRef.current.s.playing); return; }
         if (k === "arrowright") { e.preventDefault(); (document.querySelector(".replay-bar button[title^='Jump']") as HTMLButtonElement | null)?.click(); return; }
@@ -154,6 +163,23 @@ export function App() {
     if (!symbol || !first || !last || !showNews) { setNews([]); return; }
     api.news(symbol, first.time, last.time + TIMEFRAME_SECONDS[tf]).then(setNews).catch(() => setNews([]));
   }, [candles, symbol, tf, showNews]);
+
+  const pageEnd = (start: number, unit: PageUnit) => bucketStart(start + (unit === "MN1" ? 32 : unit === "W1" ? 7.5 : 1.5) * 86400, unit);
+  useEffect(() => {
+    if (!page || !symbol) return;
+    const end = pageEnd(page.start, page.unit);
+    const limit = Math.ceil((end - page.start) / TIMEFRAME_SECONDS[tf]) + 10;
+    api.candles(symbol, tf, limit, end - 1).then((r) => {
+      setCandles(r.candles.filter((c) => c.time >= page.start && c.time < end));
+      setHasMore(false);
+      setFitSeq((n) => n + 1);
+    }).catch((e: unknown) => setError(msg(e)));
+  }, [page, symbol, tf]);
+  const openPage = (t: number, unit: PageUnit) => setPage({ start: bucketStart(t, unit), unit });
+  const pagePrev = () => page && setPage({ ...page, start: bucketStart(page.start - 1, page.unit) });
+  const pageNext = () => page && setPage({ ...page, start: pageEnd(page.start, page.unit) });
+  const pageRef = useRef({ pagePrev, pageNext, on: false });
+  pageRef.current = { pagePrev, pageNext, on: page !== null };
 
   const loadOlder = useCallback(() => {
     const first = candles[0];
@@ -204,6 +230,8 @@ export function App() {
           }} />
         </div>
         <button onClick={() => loadCandles().catch((e: unknown) => setError(msg(e)))}>Latest</button>
+        <button className={`replay-btn ${page ? "on" : ""}`} title="Page: show only one week (or day or month) at a time"
+          onClick={() => { if (page) { setPage(null); loadCandles().catch((e: unknown) => setError(msg(e))); } else { replay.stop(); openPage(gotoDate ? Date.parse(`${gotoDate}T00:00:00Z`) / 1000 : candles[candles.length - 1]?.time ?? Date.now() / 1000, "W1"); } }}>▦ Page</button>
         <button className={`replay-btn ${rp.active ? "on" : ""}`} title="Replay: hide the future and trade bar by bar. Starts at the Go to date, or 300 bars back."
           onClick={() => (rp.active ? replay.stop() : replay.start(gotoDate ? Date.parse(`${gotoDate}T00:00:00Z`) / 1000 : undefined))}>⏪ Replay</button>
         <button className="ind-btn" onClick={() => setShowPicker(true)}>
@@ -228,7 +256,7 @@ export function App() {
           {layout > 1 && <div className="pane-head main-label" title="The top bar controls this chart">{symbol} {tf}</div>}
           {symbols.length === 0
             ? <div className="empty">No market data yet. Click <b>Import data</b> to load a CSV.</div>
-            : <Chart candles={shownCandles} replaying={rp.active} orderLines={orderLines} onOrderLine={replay.moveLine} indicators={indicators} specs={visibleSpecs}
+            : <Chart fitSeq={page ? fitSeq : 0} candles={shownCandles} replaying={rp.active} orderLines={orderLines} onOrderLine={replay.moveLine} indicators={indicators} specs={visibleSpecs}
                 news={news} tool={tool} drawings={drawings} barSeconds={TIMEFRAME_SECONDS[tf]} selectedDrawing={selDrawing} onSelectDrawing={(id) => { setSelDrawing(id); if (id) setSelectedSpec(null); }}
                 onCreateDrawing={(d) => { setDrawings((ds) => [...ds, d]); setTool("cursor"); setSelDrawing(d.id); setSelectedSpec(null); }}
                 onChangeDrawing={(d) => setDrawings((ds) => ds.map((x) => (x.id === d.id ? d : x)))} trades={rp.active ? rp.trades : result && result.request.symbol === symbol && result.request.timeframe === tf ? result.trades : []}
@@ -242,6 +270,9 @@ export function App() {
             </button>
             <button title="Full screen (F)" onClick={toggleFull}><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M7 9h4M7 9v3M17 15h-4M17 15v-3" /></svg></button>
           </div>}
+          {page && <PageBar start={page.start} unit={page.unit} bars={candles.length} onUnit={(u) => openPage(page.start, u)}
+            onPrev={pagePrev} onNext={pageNext} onDate={(t) => openPage(t, page.unit)}
+            onExit={() => { setPage(null); loadCandles().catch((e: unknown) => setError(msg(e))); }} />}
           {rp.active && <ReplayBar r={replay} time={candles[rp.cut]?.time} onRestart={(t) => {
             loadCandles(t + TIMEFRAME_SECONDS[tf] * 200).then(() => setPendingStart(t)).catch((er: unknown) => setError(msg(er)));
           }} />}

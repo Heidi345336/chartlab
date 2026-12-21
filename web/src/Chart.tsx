@@ -31,12 +31,14 @@ interface Props {
   onOrderLine?: (id: string, price: number) => void;
   /** Replay: keep the view still while bars are added on the right. */
   replaying?: boolean;
+  /** When this changes (and is not 0), show every bar. */
+  fitSeq?: number;
   news: NewsEvent[];
 }
 
 const ts = (t: number) => t as UTCTimestamp;
 
-export function Chart({ candles, indicators, specs, trades, selectedTrade, onNeedOlder, focus, tool, drawings, onCreateDrawing, onChangeDrawing, selectedDrawing, onSelectDrawing, barSeconds, news, orderLines, onOrderLine, replaying }: Props) {
+export function Chart({ candles, indicators, specs, trades, selectedTrade, onNeedOlder, focus, tool, drawings, onCreateDrawing, onChangeDrawing, selectedDrawing, onSelectDrawing, barSeconds, news, orderLines, onOrderLine, replaying, fitSeq = 0 }: Props) {
   const newsLayer = useRef<HTMLDivElement>(null);
   const newsRef = useRef<{ news: NewsEvent[]; candles: Candle[] }>({ news, candles });
   newsRef.current = { news, candles };
@@ -62,7 +64,7 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
       layout: { attributionLogo: false, background: { type: ColorType.Solid, color: "#0f1115" }, textColor: "#c9ccd3", panes: { separatorColor: "#2a2e39" } },
       grid: { vertLines: { color: "#1c1f26" }, horzLines: { color: "#1c1f26" } },
       crosshair: { mode: CrosshairMode.Normal },
-      timeScale: { timeVisible: true, secondsVisible: false, borderColor: "#2a2e39" },
+      timeScale: { timeVisible: true, secondsVisible: false, borderColor: "#2a2e39", minBarSpacing: 0.05 },
       rightPriceScale: { borderColor: "#2a2e39" },
       // Drag the chart any direction; drag the price or time scale to stretch it; double-click a scale to reset it.
       handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
@@ -236,6 +238,14 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
   }, [selectedTrade]);
 
   useEffect(() => { drawNewsRef.current(); }, [news, candles]);
+
+  // Page mode: fit the whole page on screen.
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !fitSeq || !candles.length) return;
+    chart.priceScale("right").applyOptions({ autoScale: true });
+    chart.timeScale().setVisibleLogicalRange({ from: -2, to: candles.length + 2 });
+  }, [fitSeq]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Scroll to a time on request.
   useEffect(() => {
