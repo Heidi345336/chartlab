@@ -6,7 +6,7 @@ import {
 import type { Candle, IndicatorResult, IndicatorSpec, NewsEvent, Trade } from "@chartlab/contract";
 import type { Tool } from "./ToolRail.js";
 import type { Drawing } from "./drawings.js";
-import { DrawingLayer } from "./DrawingLayer.js";
+import { DrawingLayer, type OrderLine } from "./DrawingLayer.js";
 
 export type { Drawing } from "./drawings.js";
 
@@ -27,12 +27,16 @@ interface Props {
   selectedDrawing: string | null;
   onSelectDrawing: (id: string | null) => void;
   barSeconds: number;
+  orderLines?: OrderLine[];
+  onOrderLine?: (id: string, price: number) => void;
+  /** Replay: keep the view still while bars are added on the right. */
+  replaying?: boolean;
   news: NewsEvent[];
 }
 
 const ts = (t: number) => t as UTCTimestamp;
 
-export function Chart({ candles, indicators, specs, trades, selectedTrade, onNeedOlder, focus, tool, drawings, onCreateDrawing, onChangeDrawing, selectedDrawing, onSelectDrawing, barSeconds, news }: Props) {
+export function Chart({ candles, indicators, specs, trades, selectedTrade, onNeedOlder, focus, tool, drawings, onCreateDrawing, onChangeDrawing, selectedDrawing, onSelectDrawing, barSeconds, news, orderLines, onOrderLine, replaying }: Props) {
   const newsLayer = useRef<HTMLDivElement>(null);
   const newsRef = useRef<{ news: NewsEvent[]; candles: Candle[] }>({ news, candles });
   newsRef.current = { news, candles };
@@ -121,6 +125,7 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
       for (const e of ev) {
         while (bi + 1 < cs.length && cs[bi + 1]!.time <= e.time) bi++;
         if (cs[bi]!.time > e.time) continue;
+        if (bi === cs.length - 1 && cs.length > 1 && e.time >= cs[bi]!.time * 2 - cs[bi - 1]!.time) continue; // after the last bar
         if (bi < range.from - 1 || bi > range.to + 1) continue;
         const g = groups.get(bi);
         if (g) g.push(e); else groups.set(bi, [e]);
@@ -158,7 +163,9 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
     series.setData(candles.map((c) => ({ time: ts(c.time), open: c.open, high: c.high, low: c.low, close: c.close })));
     const newFirst = candles[0]?.time ?? null;
     const prepended = prevFirst !== null && newFirst !== null && newFirst < prevFirst && candles[candles.length - 1]?.time === lastTime.current;
+    const appended = prevFirst !== null && newFirst === prevFirst && lastTime.current !== null && (candles[candles.length - 1]?.time ?? 0) > lastTime.current;
     if (prepended && range) chart.timeScale().setVisibleRange(range);
+    else if (appended && replaying) { /* leave the view alone; the chart follows the new bar if it was at the right edge */ }
     else if (candles.length) {
       // New symbol, timeframe or jump: show the latest bars and fit prices again.
       chart.priceScale("right").applyOptions({ autoScale: true });
@@ -245,7 +252,7 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
       <div ref={box} className={`chart ${tool !== "cursor" ? "drawing" : ""}`} />
       <div ref={newsLayer} className="news-layer" />
       <DrawingLayer chart={ready?.chart ?? null} series={ready?.series ?? null} candles={candles} barSeconds={barSeconds} tool={tool}
-        drawings={drawings} selectedId={selectedDrawing} onSelect={onSelectDrawing} onCreate={onCreateDrawing} onChange={onChangeDrawing} />
+        drawings={drawings} selectedId={selectedDrawing} onSelect={onSelectDrawing} onCreate={onCreateDrawing} onChange={onChangeDrawing} orderLines={orderLines} onOrderLine={onOrderLine} />
       {tool !== "cursor" && (
         <div className="draw-hint">{tool === "hline" ? "Click a price to place a horizontal line" : "Click (or drag) from the start point to the end point"}<span>Esc to cancel</span></div>
       )}

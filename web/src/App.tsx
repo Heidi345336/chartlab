@@ -4,6 +4,8 @@ import { api, type SymbolEntry } from "./api.js";
 import { Chart } from "./Chart.js";
 import type { Drawing } from "./drawings.js";
 import { DrawingProps } from "./DrawingProps.js";
+import { useReplay } from "./useReplay.js";
+import { ReplayBar } from "./ReplayBar.js";
 import { ToolRail, type Tool } from "./ToolRail.js";
 import { IndicatorPicker } from "./IndicatorPicker.js";
 import { PropertiesPanel } from "./PropertiesPanel.js";
@@ -48,6 +50,25 @@ export function App() {
   const [selDrawing, setSelDrawing] = useState<string | null>(null);
   const setDrawings = useCallback((f: (d: Drawing[]) => Drawing[]) => setDrawingsBySymbol((all) => ({ ...all, [symbol]: f(all[symbol] ?? []) })), [symbol]);
   const deleteDrawing = useCallback((id: string | null) => { if (id) { setDrawings((ds) => ds.filter((x) => x.id !== id)); setSelDrawing(null); } }, [setDrawings]);
+  // Replay costs follow the backtest defaults for this price level.
+  const lastClose = candles[candles.length - 1]?.close ?? 0;
+  const replayCosts = lastClose < 20 ? { spread: 0.0001, commission: 0.00007 } : { spread: lastClose < 500 ? 0.02 : 0.2, commission: lastClose < 500 ? 0.01 : 0.06 };
+  const loadNewer = useCallback(() => {
+    const last = candles[candles.length - 1];
+    if (!last || loadingOlder.current) return;
+    loadingOlder.current = true;
+    api.candles(symbol, tf, PAGE, last.time + PAGE * TIMEFRAME_SECONDS[tf])
+      .then((r) => setCandles((cur) => { const end = cur[cur.length - 1]?.time ?? 0; const add = r.candles.filter((c) => c.time > end); return add.length ? [...cur, ...add] : cur; }))
+      .catch(() => {}).finally(() => { loadingOlder.current = false; });
+  }, [candles, symbol, tf]);
+  const replay = useReplay(candles, replayCosts, loadNewer);
+  const rp = replay.s;
+  const shownCandles = rp.active ? candles.slice(0, rp.cut + 1) : candles;
+  const orderLines = rp.pos ? [
+    { id: "entry", price: rp.pos.entryPrice, color: "#9aa0ac", label: `${rp.pos.side === "long" ? "Long" : "Short"} entry`, draggable: false },
+    { id: "sl", price: rp.pos.sl, color: "#ef5350", label: "SL · drag", draggable: true },
+    ...(rp.pos.tp !== null ? [{ id: "tp", price: rp.pos.tp, color: "#26a69a", label: "TP · drag", draggable: true }] : []),
+  ] : [];
   const visibleSpecs = specs.filter((s) => !hidden.has(s.id));
 
   const loadSymbols = useCallback(async () => {
@@ -92,6 +113,8 @@ export function App() {
 
   const selRef = useRef(selDrawing);
   selRef.current = selDrawing;
+  const replayRef = useRef(replay);
+  replayRef.current = replay;
   // Keyboard shortcuts (ignored while typing in a box).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -101,6 +124,12 @@ export function App() {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
       if ((k === "delete" || k === "backspace") && selRef.current) { e.preventDefault(); deleteDrawing(selRef.current); return; }
+      if (replayRef.current.s.active) {
+        if (k === " ") { e.preventDefault(); replayRef.current.setPlaying(!replayRef.current.s.playing); return; }
+        if (k === "arrowright") { e.preventDefault(); replayRef.current.step(); return; }
+        if (k === "b") { replayRef.current.order("long"); return; }
+        if (k === "s") { replayRef.current.order("short"); return; }
+      }
       if (k === "escape") { setTool("cursor"); setSelDrawing(null); }
       else if (k === "v") setTool("cursor");
       else if (k === "h") setTool("hline");
@@ -169,6 +198,8 @@ export function App() {
           }} />
         </div>
         <button onClick={() => loadCandles().catch((e: unknown) => setError(msg(e)))}>Latest</button>
+        <button className={`replay-btn ${rp.active ? "on" : ""}`} title="Replay: hide the future and trade bar by bar. Starts at the Go to date, or 300 bars back."
+          onClick={() => (rp.active ? replay.stop() : replay.start(gotoDate ? Date.parse(`${gotoDate}T00:00:00Z`) / 1000 : undefined))}>⏪ Replay</button>
         <button className="ind-btn" onClick={() => setShowPicker(true)}>
           <svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 8-9" /></svg>Indicators
         </button>
@@ -191,11 +222,12 @@ export function App() {
         <section className="chart-wrap">
           {symbols.length === 0
             ? <div className="empty">No market data yet. Click <b>Import data</b> to load a CSV.</div>
-            : <Chart candles={candles} indicators={indicators} specs={visibleSpecs}
+            : <Chart candles={shownCandles} replaying={rp.active} orderLines={orderLines} onOrderLine={replay.moveLine} indicators={indicators} specs={visibleSpecs}
                 news={news} tool={tool} drawings={drawings} barSeconds={TIMEFRAME_SECONDS[tf]} selectedDrawing={selDrawing} onSelectDrawing={(id) => { setSelDrawing(id); if (id) setSelectedSpec(null); }}
                 onCreateDrawing={(d) => { setDrawings((ds) => [...ds, d]); setTool("cursor"); setSelDrawing(d.id); setSelectedSpec(null); }}
-                onChangeDrawing={(d) => setDrawings((ds) => ds.map((x) => (x.id === d.id ? d : x)))} trades={result && result.request.symbol === symbol && result.request.timeframe === tf ? result.trades : []}
+                onChangeDrawing={(d) => setDrawings((ds) => ds.map((x) => (x.id === d.id ? d : x)))} trades={rp.active ? rp.trades : result && result.request.symbol === symbol && result.request.timeframe === tf ? result.trades : []}
                 selectedTrade={selected} onNeedOlder={loadOlder} focus={focus} />}
+          {rp.active && <ReplayBar r={replay} time={candles[rp.cut]?.time} />}
         </section>
         <aside className="side">
           {drawings.find((d) => d.id === selDrawing)

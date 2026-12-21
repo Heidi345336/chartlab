@@ -119,3 +119,20 @@ describe("news", () => {
     expect(newsFor(ev, "XAUUSD", 15, 40).map((e) => e.time)).toEqual([20, 40]);
   });
 });
+
+import { openManual, stepManual, closeManual } from "../src/manual.js";
+describe("manual replay trading", () => {
+  const c = (time: number, o: number, h: number, l: number, cl: number) => ({ time, open: o, high: h, low: l, close: cl, spread: 0 });
+  const costs = { spread: 0, commission: 0 };
+  it("hits TP at 2R", () => {
+    const p = openManual("long", c(0, 100, 100, 100, 100), 0, 1, 2, costs);
+    expect(stepManual(p, 1, c(60, 100, 101, 99.5, 100.5), 1, costs)).toBeNull();
+    expect(stepManual(p, 1, c(120, 101, 102.5, 100.5, 102), 2, costs)!.r).toBeCloseTo(2);
+  });
+  it("SL wins when both hit, gaps fill at open", () => {
+    const p = openManual("short", c(0, 100, 100, 100, 100), 0, 1, 2, costs);
+    expect(stepManual(p, 1, c(60, 100, 101.5, 97, 99), 1, costs)!.exitReason).toBe("sl");
+    expect(stepManual(p, 1, c(60, 103, 104, 102, 103), 1, costs)!.r).toBeCloseTo(-3);
+    expect(closeManual(p, 1, c(60, 99, 99, 99, 99.5), 1, costs).r).toBeCloseTo(0.5);
+  });
+});

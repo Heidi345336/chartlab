@@ -177,3 +177,21 @@ button.danger:hover { border-color: #ef5350; }
 .color-dot.on { border-color: #fff; }
 .color-row input[type=color] { width: 26px; height: 22px; padding: 0; border: none; background: none; }
 .main.wide-chart > .rail, .main.wide-chart > .side { display: none; }
+/* ---- replay ---- */
+.replay-btn.on { background: #2962ff; color: #fff; }
+.replay-bar { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 8; background: rgba(18,21,27,.96); border: 1px solid #2f3440;
+  border-radius: 8px; padding: 6px 10px; box-shadow: 0 8px 24px rgba(0,0,0,.5); font-size: 12px; max-width: calc(100% - 140px); }
+.rp-row { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.rp-row button, .rp-row select { padding: 3px 9px; font-size: 12px; }
+.rp-title { color: #2962ff; letter-spacing: .5px; }
+.rp-time { color: #9aa0ac; font-variant-numeric: tabular-nums; }
+.rp-sep { width: 1px; height: 18px; background: #2f3440; }
+.rp-buy { background: #26a69a !important; color: #fff; border: none; font-weight: 600; }
+.rp-sell { background: #ef5350 !important; color: #fff; border: none; font-weight: 600; }
+.rp-close { background: #f6c343 !important; color: #111; border: none; font-weight: 600; }
+.rp-open { font-weight: 700; font-variant-numeric: tabular-nums; }
+.rp-stats { color: #9aa0ac; }
+.pos { color: #26a69a; } .neg { color: #ef5350; }
+.rp-trades { display: flex; gap: 10px; margin-top: 4px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.rp-help { color: #6c7280; font-size: 10.5px; margin-top: 3px; }
+.order-hit { cursor: ns-resize; }

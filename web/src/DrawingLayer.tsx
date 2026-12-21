@@ -15,17 +15,22 @@ interface Props {
   onSelect: (id: string | null) => void;
   onCreate: (d: Drawing) => void;
   onChange: (d: Drawing) => void;
+  orderLines?: OrderLine[];
+  onOrderLine?: (id: string, price: number) => void;
 }
+
+export interface OrderLine { id: string; price: number; color: string; label: string; draggable: boolean }
 
 type Drag =
   | { kind: "body"; id: string; startX: number; startY: number; orig: Drawing }
-  | { kind: "handle"; id: string; end: "a" | "b"; orig: Drawing };
+  | { kind: "handle"; id: string; end: "a" | "b"; orig: Drawing }
+  | { kind: "order"; id: string };
 
 /**
  * SVG layer over the price pane. Lines are objects: click to select (handles appear), drag the line or a handle
  * to move it, Delete to remove. Times map to bar positions, so a line stays put when you zoom or scroll.
  */
-export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawings, selectedId, onSelect, onCreate, onChange }: Props) {
+export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawings, selectedId, onSelect, onCreate, onChange, orderLines = [], onOrderLine }: Props) {
   const [, setFrame] = useState(0);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [pending, setPending] = useState<Point | null>(null);
@@ -120,6 +125,7 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
     if (tool === "trend" && pending) setHover(pointAt(x, y));
     const g = drag.current;
     if (!g) return;
+    if (g.kind === "order") { onOrderLine?.(g.id, yToPrice(y)); return; }
     const o = g.orig;
     if (g.kind === "handle" && o.type === "trend") onChange({ ...o, [g.end]: pointAt(x, y) });
     else if (g.kind === "handle" && o.type === "hline") onChange({ ...o, price: yToPrice(y) });
@@ -170,6 +176,20 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
               <circle cx={ax} cy={ay} r={6} className="handle" onPointerDown={(e) => startHandle(e, d, "a")} />
               <circle cx={bx} cy={by} r={6} className="handle" onPointerDown={(e) => startHandle(e, d, "b")} />
             </>}
+          </g>
+        );
+      })}
+      {orderLines.map((o) => {
+        const y = priceToY(o.price);
+        return (
+          <g key={o.id}>
+            {o.draggable && <line x1={0} x2={size.w} y1={y} y2={y} stroke="transparent" strokeWidth={12} className="hit order-hit"
+              onPointerDown={(e) => { e.stopPropagation(); drag.current = { kind: "order", id: o.id }; svg.current?.setPointerCapture(e.pointerId); }} />}
+            <line x1={0} x2={size.w} y1={y} y2={y} stroke={o.color} strokeWidth={1.5} strokeDasharray={o.id === "entry" ? undefined : "6 4"} pointerEvents="none" />
+            <g transform={`translate(8,${y})`} pointerEvents="none">
+              <rect x={0} y={-9} width={o.label.length * 6.2 + 12} height={18} rx={3} fill={o.color} />
+              <text x={6} y={4} className="draw-label">{o.label}</text>
+            </g>
           </g>
         );
       })}
