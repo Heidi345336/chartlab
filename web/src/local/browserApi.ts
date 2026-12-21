@@ -128,7 +128,7 @@ export const browserApi: Api = {
     const skip = Math.max(0, w.candles.length - limit);
     return specs.map((s) => {
       const r = computeIndicator(w.candles, s);
-      return { ...r, lines: r.lines.map((l) => ({ name: l.name, values: l.values.slice(skip) })) };
+      return { ...r, lines: r.lines.map((l) => ({ ...l, values: l.values.slice(skip) })) };
     });
   },
 

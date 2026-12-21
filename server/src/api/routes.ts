@@ -11,7 +11,7 @@ const symbol = z.string().min(1).max(40);
 const candlesQuery = z.object({ symbol, timeframe: tf, limit: z.coerce.number().int().min(1).max(50000).default(3000), to: z.coerce.number().optional() });
 const indicatorsBody = z.object({
   symbol, timeframe: tf, limit: z.number().int().min(1).max(50000), to: z.number().optional(),
-  specs: z.array(z.object({ id: z.string(), kind: z.enum(["EMA", "SMA", "ATR", "RSI", "BB"]), period: z.number().int().min(1).max(1000), mult: z.number().positive().optional(), color: z.string().optional() })).max(20),
+  specs: z.array(z.object({ id: z.string(), kind: z.enum(["EMA", "SMA", "ATR", "RSI", "BB", "LEVELS"]), period: z.number().int().min(1).max(1000), mult: z.number().positive().optional(), color: z.string().optional(), levelsTf: z.enum(["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN1"]).optional(), levels: z.array(z.enum(["pO", "pH", "pL", "pC", "cO", "cH", "cL", "cC"])).max(8).optional() })).max(20),
 });
 const backtestBody = z.object({
   symbol, timeframe: tf, botId: z.string(), code: z.string().max(200_000).optional(), inputs: z.record(z.number()),

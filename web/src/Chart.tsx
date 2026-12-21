@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, LineSeries, LineStyle,
+  CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, LineSeries, LineStyle, LineType,
   type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time, type UTCTimestamp,
 } from "lightweight-charts";
 import type { Candle, IndicatorResult, IndicatorSpec, NewsEvent, Trade } from "@chartlab/contract";
@@ -190,7 +190,8 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
       const paneIndex = ind.pane === "overlay" ? 0 : ++pane;
       ind.lines.forEach((line, li) => {
         const s = chart.addSeries(LineSeries, {
-          color, lineWidth: li === 1 && ind.kind === "BB" ? 1 : 2, lineStyle: li === 1 && ind.kind === "BB" ? LineStyle.Dashed : LineStyle.Solid,
+          color: line.color ?? color, lineWidth: (li === 1 && ind.kind === "BB") || line.step ? 1 : 2,
+          lineStyle: (li === 1 && ind.kind === "BB") || line.dashed ? LineStyle.Dashed : LineStyle.Solid, lineType: line.step ? LineType.WithSteps : LineType.Simple,
           priceLineVisible: false, lastValueVisible: true, title: line.name, crosshairMarkerVisible: false,
         }, paneIndex);
         s.setData(line.values.map((v, i) => {

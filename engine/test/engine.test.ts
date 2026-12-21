@@ -150,3 +150,14 @@ describe("user bots", () => {
     expect(() => compileBot("this is not code (", "u3")).toThrow(/syntax/);
   });
 });
+
+import { candleLevels } from "../src/indicators.js";
+describe("candle levels", () => {
+  it("prev and current day levels, no look-ahead", () => {
+    const H = 3600, D = 86400;
+    const bars = [0, 1, 2].flatMap((d) => [0, 1].map((h) => ({ time: d * D + h * H, open: 10 + d, high: 12 + d + h, low: 9 + d - h, close: 11 + d + h, spread: 0 })));
+    const [pH, cH] = candleLevels(bars, "D1", ["pH", "cH"]);
+    expect(pH!.values).toEqual([null, null, null, null, 14, 14]); // day 0 skipped (may be partial); day 1 high = 14
+    expect(cH!.values).toEqual([null, null, 13, 14, 14, 15]);    // current high grows during the day
+  });
+});

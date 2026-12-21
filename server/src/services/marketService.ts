@@ -45,7 +45,7 @@ export function indicators(symbol: string, tf: Timeframe, limit: number, specs: 
   const window = all.slice(from, end);
   return specs.map((s) => {
     const r = computeIndicator(window, s);
-    return { ...r, lines: r.lines.map((l) => ({ name: l.name, values: l.values.slice(start - from) })) };
+    return { ...r, lines: r.lines.map((l) => ({ ...l, values: l.values.slice(start - from) })) };
   });
 }
 

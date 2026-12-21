@@ -19,7 +19,10 @@ export interface Candle {
 }
 
 // ---------- Indicators ----------
-export type IndicatorKind = "EMA" | "SMA" | "ATR" | "RSI" | "BB";
+export type IndicatorKind = "EMA" | "SMA" | "ATR" | "RSI" | "BB" | "LEVELS";
+/** Candle levels lines: p = previous candle, c = current candle; O/H/L/C. */
+export type LevelCode = "pO" | "pH" | "pL" | "pC" | "cO" | "cH" | "cL" | "cC";
+export const LEVEL_CODES: readonly LevelCode[] = ["pO", "pH", "pL", "pC", "cO", "cH", "cL", "cC"];
 export interface IndicatorSpec {
   id: string;
   kind: IndicatorKind;
@@ -27,13 +30,17 @@ export interface IndicatorSpec {
   /** Bollinger width in standard deviations (BB only). */
   mult?: number;
   color?: string;
+  /** Candle levels: the timeframe whose candles are measured (LEVELS only). */
+  levelsTf?: Timeframe;
+  /** Candle levels: which lines are shown (LEVELS only). */
+  levels?: LevelCode[];
 }
 /** Lines of an indicator; values aligned with candles, null while warming up. */
 export interface IndicatorResult {
   id: string;
   kind: IndicatorKind;
   pane: "overlay" | "separate";
-  lines: { name: string; values: (number | null)[] }[];
+  lines: { name: string; values: (number | null)[]; color?: string; dashed?: boolean; step?: boolean }[];
 }
 
 // ---------- Bot API ----------

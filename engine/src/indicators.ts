@@ -1,4 +1,5 @@
-import type { Candle, IndicatorResult, IndicatorSpec } from "@chartlab/contract";
+import { LEVEL_CODES, type Candle, type IndicatorResult, type IndicatorSpec, type Timeframe } from "@chartlab/contract";
+import { bucketStart } from "./aggregate.js";
 
 type Series = (number | null)[];
 
@@ -91,6 +92,7 @@ export function computeIndicator(candles: readonly Candle[], spec: IndicatorSpec
     case "SMA": return { id: spec.id, kind: spec.kind, pane: "overlay", lines: [{ name: `SMA ${p}`, values: sma(closes, p) }] };
     case "ATR": return { id: spec.id, kind: spec.kind, pane: "separate", lines: [{ name: `ATR ${p}`, values: atr(candles, p) }] };
     case "RSI": return { id: spec.id, kind: spec.kind, pane: "separate", lines: [{ name: `RSI ${p}`, values: rsi(closes, p) }] };
+    case "LEVELS": return { id: spec.id, kind: spec.kind, pane: "overlay", lines: candleLevels(candles, spec.levelsTf ?? "D1", spec.levels ?? ["pH", "pL"]) };
     case "BB": {
       const b = bollinger(closes, p, spec.mult ?? 2);
       return { id: spec.id, kind: spec.kind, pane: "overlay", lines: [
@@ -98,4 +100,44 @@ export function computeIndicator(candles: readonly Candle[], spec: IndicatorSpec
       ] };
     }
   }
+}
+
+const LEVEL_STYLE: Record<string, { name: string; color: string }> = {
+  O: { name: "Open", color: "#b0b6c3" }, H: { name: "High", color: "#26a69a" }, L: { name: "Low", color: "#ef5350" }, C: { name: "Close", color: "#f0b90b" },
+};
+
+/**
+ * Previous and current candle levels of a higher timeframe (e.g. yesterday's high, today's open).
+ * "Current" values only use bars up to each point, so nothing leaks from the future.
+ * The first, partly loaded candle is skipped so its levels are never wrong.
+ */
+export function candleLevels(candles: readonly Candle[], tf: Timeframe, show: readonly string[]) {
+  const want = LEVEL_CODES.filter((c) => show.includes(c));
+  const out: Record<string, (number | null)[]> = {};
+  for (const c of want) out[c] = new Array<number | null>(candles.length).fill(null);
+  let bucket = -1, seen = 0;
+  type OHLC = { o: number; h: number; l: number; c: number };
+  let cur = null as OHLC | null;
+  let prev = null as OHLC | null;
+  candles.forEach((k, i) => {
+    const b = bucketStart(k.time, tf);
+    if (b !== bucket) {
+      if (cur && seen > 1) prev = cur;
+      bucket = b; seen++;
+      cur = { o: k.open, h: k.high, l: k.low, c: k.close };
+    } else if (cur) {
+      cur.h = Math.max(cur.h, k.high); cur.l = Math.min(cur.l, k.low); cur.c = k.close;
+    }
+    if (seen < 2) return;
+    for (const code of want) {
+      const src = code[0] === "p" ? prev : cur;
+      if (!src) continue;
+      const f = code[1] as "O" | "H" | "L" | "C";
+      out[code]![i] = f === "O" ? src.o : f === "H" ? src.h : f === "L" ? src.l : src.c;
+    }
+  });
+  return want.map((code) => ({
+    name: `${code[0] === "p" ? "Prev" : "Cur"} ${tf} ${LEVEL_STYLE[code[1]!]!.name}`,
+    values: out[code]!, color: LEVEL_STYLE[code[1]!]!.color, dashed: code[0] === "p", step: true,
+  }));
 }

@@ -234,3 +234,11 @@ button.danger:hover { border-color: #ef5350; }
   background: rgba(18,21,27,.96); border: 1px solid #2f3440; border-radius: 8px; padding: 5px 10px; box-shadow: 0 8px 24px rgba(0,0,0,.5); font-size: 12px; white-space: nowrap; }
 .page-bar button, .page-bar select { padding: 3px 9px; font-size: 12px; }
 .page-label { min-width: 160px; text-align: center; font-weight: 600; color: #fff; }
+.lv-row { margin: 8px 0; }
+.lv-head { font-weight: 600; }
+.lv-boxes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+.lv-box { display: flex; align-items: center; justify-content: center; gap: 3px; font-size: 11px; padding: 4px 2px; border: 1px solid #2f3440; border-radius: 5px; cursor: pointer; opacity: .55; }
+.lv-box.on { opacity: 1; }
+.lv-box input { display: none; }
+.lv-box.lv-H.on { border-color: #26a69a; color: #26a69a; } .lv-box.lv-L.on { border-color: #ef5350; color: #ef5350; }
+.lv-box.lv-O.on { border-color: #b0b6c3; } .lv-box.lv-C.on { border-color: #f0b90b; color: #f0b90b; }
