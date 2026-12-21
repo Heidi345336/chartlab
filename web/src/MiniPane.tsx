@@ -2,13 +2,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { TIMEFRAME_SECONDS, type Candle, type IndicatorResult, type IndicatorSpec, type NewsEvent, type Timeframe } from "@chartlab/contract";
 import { api, type SymbolEntry } from "./api.js";
 import { Chart } from "./Chart.js";
+import { bucketStart } from "@chartlab/engine";
+import { pageEndOf, type PageUnit } from "./PageBar.js";
 
 const PAGE = 3000;
 const none = () => {};
 
 /** An extra chart window with its own symbol and timeframe. Shares the indicators of the main chart. */
-export function MiniPane({ symbols, initialSymbol, initialTf, specs, showNews }: {
+export function MiniPane({ symbols, initialSymbol, initialTf, specs, showNews, page = null }: {
   symbols: SymbolEntry[]; initialSymbol: string; initialTf: Timeframe; specs: IndicatorSpec[]; showNews: boolean;
+  /** When set, this chart shows only that day, week or month (page mode). */
+  page?: { start: number; unit: PageUnit } | null;
 }) {
   const [symbol, setSymbol] = useState(initialSymbol);
   const [tf, setTf] = useState<Timeframe>(initialTf);
@@ -21,10 +25,20 @@ export function MiniPane({ symbols, initialSymbol, initialTf, specs, showNews }:
   const current = symbols.find((s) => s.symbol === symbol);
 
   useEffect(() => { if (current && !current.timeframes.includes(tf)) setTf(current.timeframes[0] ?? "H1"); }, [current, tf]);
+  const [fitSeq, setFitSeq] = useState(0);
+  const [resetKey, setResetKey] = useState(0);
   useEffect(() => {
     if (!symbol) return;
-    api.candles(symbol, tf, PAGE).then((r) => { setCandles(r.candles); setHasMore(r.hasMore); }).catch(none);
-  }, [symbol, tf]);
+    if (page) {
+      const end = pageEndOf(page.start, page.unit, (t, u) => bucketStart(t, u));
+      const limit = Math.ceil((end - page.start) / TIMEFRAME_SECONDS[tf]) + 10;
+      api.candles(symbol, tf, limit, end - 1).then((r) => {
+        setResetKey((k) => k + 1); setCandles(r.candles.filter((c) => c.time >= page.start && c.time < end)); setHasMore(false); setFitSeq((n) => n + 1);
+      }).catch(none);
+      return;
+    }
+    api.candles(symbol, tf, PAGE).then((r) => { setResetKey((k) => k + 1); setCandles(r.candles); setHasMore(r.hasMore); }).catch(none);
+  }, [symbol, tf, page?.start, page?.unit]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const last = candles[candles.length - 1];
     if (!last) return;
@@ -52,7 +66,7 @@ export function MiniPane({ symbols, initialSymbol, initialTf, specs, showNews }:
       </div>
       <Chart candles={candles} indicators={indicators} specs={specs} trades={[]} selectedTrade={null} onNeedOlder={older} focus={null}
         tool="cursor" drawings={[]} onCreateDrawing={none} onChangeDrawing={none} selectedDrawing={null} onSelectDrawing={none}
-        barSeconds={TIMEFRAME_SECONDS[tf]} news={news} />
+        barSeconds={TIMEFRAME_SECONDS[tf]} news={news} fitSeq={page ? fitSeq : 0} resetKey={resetKey} />
     </div>
   );
 }

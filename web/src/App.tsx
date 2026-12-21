@@ -47,6 +47,9 @@ export function App() {
   const paneCount = layout === "2v" ? 2 : Number(layout);
   // Page mode: only one day / week / month of bars is on the chart.
   const [page, setPage] = useState<{ start: number; unit: PageUnit } | null>(null);
+  /** Page of the second chart (two-chart layouts), and which chart(s) the page buttons move. */
+  const [page2, setPage2] = useState<{ start: number; unit: PageUnit } | null>(null);
+  const [pageTarget, setPageTarget] = useState<"both" | "1" | "2">("both");
   const [fitSeq, setFitSeq] = useState(0);
   const pageOn = useRef(false);
   pageOn.current = page !== null;
@@ -187,9 +190,22 @@ export function App() {
       setFitSeq((n) => n + 1);
     }).catch((e: unknown) => setError(msg(e)));
   }, [page, symbol, tf]);
-  const openPage = (t: number, unit: PageUnit) => setPage({ start: bucketStart(t, unit), unit });
-  const pagePrev = () => page && setPage({ ...page, start: bucketStart(page.start - 1, page.unit) });
-  const pageNext = () => page && setPage({ ...page, start: pageEnd(page.start, page.unit) });
+  const twoPages = paneCount >= 2;
+  const movesMain = !twoPages || pageTarget !== "2", movesSecond = twoPages && pageTarget !== "1";
+  type Pg = { start: number; unit: PageUnit };
+  const applyPage = (f: (p: Pg) => Pg) => {
+    if (movesMain) setPage((p) => (p ? f(p) : p));
+    if (movesSecond) setPage2((p) => (p ? f(p) : p));
+  };
+  const openPage = (t: number, unit: PageUnit) => {
+    const pg = { start: bucketStart(t, unit), unit };
+    if (!page) { setPage(pg); if (twoPages) setPage2(pg); return; }
+    if (movesMain) setPage(pg);
+    if (movesSecond) setPage2(pg);
+  };
+  const pagePrev = () => applyPage((p) => ({ ...p, start: bucketStart(p.start - 1, p.unit) }));
+  const pageNext = () => applyPage((p) => ({ ...p, start: pageEnd(p.start, p.unit) }));
+  const shownPage = movesMain || !page2 ? page : page2;
   const pageRef = useRef({ pagePrev, pageNext, on: false });
   pageRef.current = { pagePrev, pageNext, on: page !== null };
 
@@ -243,7 +259,7 @@ export function App() {
         </div>
         <button onClick={() => loadCandles().catch((e: unknown) => setError(msg(e)))}>Latest</button>
         <button className={`replay-btn ${page ? "on" : ""}`} title="Page: show only one week (or day or month) at a time"
-          onClick={() => { if (page) { setPage(null); loadCandles().catch((e: unknown) => setError(msg(e))); } else { replay.stop(); openPage(gotoDate ? Date.parse(`${gotoDate}T00:00:00Z`) / 1000 : candles[candles.length - 1]?.time ?? Date.now() / 1000, "W1"); } }}>▦ Page</button>
+          onClick={() => { if (page) { setPage(null); setPage2(null); loadCandles().catch((e: unknown) => setError(msg(e))); } else { replay.stop(); openPage(gotoDate ? Date.parse(`${gotoDate}T00:00:00Z`) / 1000 : candles[candles.length - 1]?.time ?? Date.now() / 1000, "W1"); } }}>▦ Page</button>
         <button className={`replay-btn ${rp.active || tool === "replay" ? "on" : ""}`} title="Replay: click it, then click any bar on the chart to replay from there"
           onClick={() => { if (rp.active) replay.stop(); else setTool(tool === "replay" ? "cursor" : "replay"); }}>⏪ {rp.active ? "Stop replay" : "Replay"}</button>
         <button className="ind-btn" onClick={() => setShowPicker(true)}>
@@ -282,9 +298,10 @@ export function App() {
             </button>
             <button title="Full screen (F)" onClick={toggleFull}><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M7 9h4M7 9v3M17 15h-4M17 15v-3" /></svg></button>
           </div>}
-          {page && <PageBar start={page.start} unit={page.unit} bars={candles.length} onUnit={(u) => openPage(page.start, u)}
-            onPrev={pagePrev} onNext={pageNext} onDate={(t) => openPage(t, page.unit)}
-            onExit={() => { setPage(null); loadCandles().catch((e: unknown) => setError(msg(e))); }} />}
+          {page && shownPage && <PageBar start={shownPage.start} unit={shownPage.unit} bars={candles.length} onUnit={(u) => openPage(shownPage.start, u)}
+            onPrev={pagePrev} onNext={pageNext} onDate={(t) => openPage(t, shownPage.unit)}
+            {...(twoPages ? { target: pageTarget, onTarget: setPageTarget } : {})}
+            onExit={() => { setPage(null); setPage2(null); loadCandles().catch((e: unknown) => setError(msg(e))); }} />}
           {rp.active && <ReplayBar r={replay} time={candles[rp.cut]?.time} onRestart={(t) => {
             loadCandles(t + TIMEFRAME_SECONDS[tf] * 200).then(() => setPendingStart(t)).catch((er: unknown) => setError(msg(er)));
           }} />}
@@ -293,7 +310,7 @@ export function App() {
             const alt = symbols.filter((x) => x.symbol !== symbol);
             const sym = (k % 2 === 0 ? alt[0] : symbols.find((x) => x.symbol === symbol))?.symbol ?? symbol;
             const tfs: Timeframe[] = ["H4", "D1", "M15"];
-            return <MiniPane key={k} symbols={symbols} initialSymbol={sym} initialTf={k === 0 ? tf : tfs[k - 1] ?? "H4"} specs={visibleSpecs} showNews={showNews} />;
+            return <MiniPane key={k} symbols={symbols} initialSymbol={sym} initialTf={k === 0 ? tf : tfs[k - 1] ?? "H4"} specs={visibleSpecs} showNews={showNews} page={k === 0 && page ? page2 : null} />;
           })}
         </section>
         <aside className={`side ${sideOpen ? "" : "collapsed"}`}>
