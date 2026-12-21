@@ -136,7 +136,11 @@ button.danger:hover { border-color: #ef5350; }
   background: #ff8c00; clip-path: polygon(50% 0, 100% 100%, 0 100%); display: flex; align-items: flex-end; justify-content: center; }
 .news-tri span { font-size: 8.5px; font-weight: 700; color: #081f44; padding-bottom: 2px; letter-spacing: -.2px; }
 .news-tri b { position: absolute; top: 6px; font-size: 8px; color: #081f44; }
-.news-tri:hover { background: #ffb347; }
+.news-tri.high { background: #ef5350; }
+.news-tri.medium { background: #f6c343; }
+.news-tri.low { background: #26a69a; }
+.news-tri.high span, .news-tri.high b { color: #fff; }
+.news-tri:hover { filter: brightness(1.2); }
 /* ---- brand ---- */
 .brand { display: flex; align-items: center; gap: 7px; }
 .brand img { height: 20px; width: auto; }

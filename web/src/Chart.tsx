@@ -155,10 +155,13 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
         if (x - lastX < 30 && barPx < 30) continue; // too crowded at this zoom: skip overlapping triangles
         lastX = x;
         const el2 = document.createElement("div");
-        el2.className = "news-tri";
+        // Colour = highest impact on this bar: red high, yellow medium, green low.
+        const rank = (i: string) => (/high/i.test(i) ? 3 : /med/i.test(i) ? 2 : 1);
+        const top = Math.max(...g.map((e) => rank(e.impact)));
+        el2.className = `news-tri ${top === 3 ? "high" : top === 2 ? "medium" : "low"}`;
         el2.style.left = `${x}px`;
         el2.innerHTML = `<span>${hhmm(g[0]!.time)}</span>${g.length > 1 ? `<b>${g.length}</b>` : ""}`;
-        el2.title = g.map((e) => `${hhmm(e.time)} UTC  ${e.currency}  ${e.title}`).join("\n");
+        el2.title = g.map((e) => `${hhmm(e.time)} UTC  ${e.currency}  [${e.impact}]  ${e.title}`).join("\n");
         layer.appendChild(el2);
       }
     };
