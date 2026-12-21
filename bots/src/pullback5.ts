@@ -32,7 +32,7 @@ const f2 = (n: number) => n.toFixed(2);
 
 export const pullback5 = defineBot({
   id: "pullback-5m",
-  name: "4H/1H trend, 15m/5m pullback",
+  name: "ICY revised",
   description: "Your 4H + 1H trend, 15m + 5m pullback (rules shown on the chart). 1H candle touches the 1H EMA20 (armClose 1 = must close back past it), the 5m EMA20 crosses the 50 in the trend direction (moveType 0 = 5m break of structure instead), limit at the 5m EMA20 (entryEma 50 for the EMA50) only after a candle clears it by 0.5 ATR; if price runs 2R away without pulling back the move is gone and it waits for a new cross, stop beyond 5m structure (not tighter than 1 ATR), target last week's open/close when it's 1.5R+ away, else 10R (tpLevel 0 = always 10R). oneAWeek 1 = first trade of the week only. Every setup step is listed in Setups and marked on the chart. Run on M5.",
   rules: [
     "Direction: 4H and 1H in line. 4H = price closed past the 4H EMA50 (EMAs need not have crossed). 1H = EMA20 past EMA50.",
