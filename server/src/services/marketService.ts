@@ -1,6 +1,7 @@
 // Business logic for market data: timeframes, windows, indicators, imports.
 import { TIMEFRAMES, TIMEFRAME_SECONDS, type Candle, type CandlesResponse, type IndicatorResult, type IndicatorSpec, type SymbolInfo, type Timeframe } from "@chartlab/contract";
-import { aggregate, computeIndicator, endIndex, mergeCandles, parseCandleCsv } from "@chartlab/engine";
+import { aggregate, computeIndicator, endIndex, mergeCandles, newsFor, parseCandleCsv } from "@chartlab/engine";
+import { allNews } from "../data/newsStore.js";
 import { getBaseTimeframe, listSymbols, readCandles, writeCandles } from "../data/candleStore.js";
 
 export class UserError extends Error {}
@@ -59,3 +60,7 @@ export function importCsv(symbol: string, baseTimeframe: Timeframe, text: string
   return { symbol, bars: merged.length, firstTime: merged[0]!.time, lastTime: merged[merged.length - 1]!.time };
 }
 
+
+export function news(symbol: string, from: number, to: number) {
+  return newsFor(allNews(), symbol, from, to);
+}

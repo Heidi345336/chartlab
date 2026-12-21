@@ -13,6 +13,7 @@ interface Props {
   tool: Tool; onTool: (t: Tool) => void; onClearDrawings: () => void; drawings: number;
   specs: IndicatorSpec[]; selectedId: string | null; onSelect: (id: string) => void; onToggleHidden: (id: string) => void; hidden: Set<string>;
   expanded: boolean; onToggleExpanded: () => void;
+  showNews: boolean; onToggleNews: () => void;
 }
 
 /** Left-hand menu, Power BI style: collapses to icons, expands to labels. */
@@ -30,6 +31,10 @@ export function ToolRail(p: Props) {
       ))}
       <button className="rail-btn" title="Remove all drawings" disabled={p.drawings === 0} onClick={p.onClearDrawings}>
         <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg><span>Clear drawings</span>
+      </button>
+      <div className="rail-sec">Events</div>
+      <button className={`rail-btn ${p.showNews ? "on" : ""}`} title={p.showNews ? "Hide news" : "Show news"} onClick={p.onToggleNews}>
+        <svg viewBox="0 0 24 24"><path d="M12 4l9 16H3z" /><path d="M12 10v4M12 17v.5" /></svg><span>News</span>
       </button>
       <div className="rail-sec">Indicators</div>
       {p.specs.length === 0 && p.expanded && <div className="rail-empty">None yet</div>}

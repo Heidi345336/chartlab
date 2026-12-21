@@ -6,6 +6,7 @@ import path from "node:path";
 import { TIMEFRAMES, TIMEFRAME_SECONDS } from "@chartlab/contract";
 import { ROOT } from "../config.js";
 import { series, symbols } from "../services/marketService.js";
+import { NEWS_FILE } from "../data/newsStore.js";
 
 const OUT = path.join(ROOT, "web", "public", "data");
 fs.rmSync(OUT, { recursive: true, force: true });
@@ -36,4 +37,5 @@ for (const s of symbols()) {
   manifest.push({ symbol: s.symbol, baseTimeframe: s.baseTimeframe, firstTime: s.firstTime, lastTime: s.lastTime, chunks });
 }
 fs.writeFileSync(path.join(OUT, "manifest.json"), JSON.stringify(manifest));
+if (fs.existsSync(NEWS_FILE)) fs.copyFileSync(NEWS_FILE, path.join(OUT, "news.json"));
 console.log(`Done: ${OUT}`);

@@ -18,6 +18,7 @@ const backtestBody = z.object({
   from: z.number().optional(), to: z.number().optional(),
   costs: z.object({ useBarSpread: z.boolean(), fixedSpread: z.number().min(0), commission: z.number().min(0), slippage: z.number().min(0) }),
 });
+const newsQuery = z.object({ symbol, from: z.coerce.number(), to: z.coerce.number() });
 const importQuery = z.object({ symbol, timeframe: tf });
 
 function fail(reply: FastifyReply, e: unknown) {
@@ -44,6 +45,10 @@ export function registerRoutes(app: FastifyInstance): void {
       if (typeof req.body !== "string") throw new market.UserError("Send the CSV file as the request body.");
       return market.importCsv(q.symbol.toUpperCase(), q.timeframe, req.body);
     } catch (e) { return fail(reply, e); }
+  });
+
+  app.get("/api/news", async (req, reply) => {
+    try { const q = newsQuery.parse(req.query); return market.news(q.symbol, q.from, q.to); } catch (e) { return fail(reply, e); }
   });
 
   app.get("/api/bots", async () => backtest.listBots());

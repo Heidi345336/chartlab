@@ -3,7 +3,7 @@ import {
   CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, LineSeries, LineStyle,
   type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time, type UTCTimestamp,
 } from "lightweight-charts";
-import type { Candle, IndicatorResult, IndicatorSpec, Trade } from "@chartlab/contract";
+import type { Candle, IndicatorResult, IndicatorSpec, NewsEvent, Trade } from "@chartlab/contract";
 import type { Tool } from "./ToolRail.js";
 
 export type Drawing =
@@ -23,11 +23,16 @@ interface Props {
   tool: Tool;
   drawings: Drawing[];
   onAddDrawing: (d: Drawing) => void;
+  news: NewsEvent[];
 }
 
 const ts = (t: number) => t as UTCTimestamp;
 
-export function Chart({ candles, indicators, specs, trades, selectedTrade, onNeedOlder, focus, tool, drawings, onAddDrawing }: Props) {
+export function Chart({ candles, indicators, specs, trades, selectedTrade, onNeedOlder, focus, tool, drawings, onAddDrawing, news }: Props) {
+  const newsLayer = useRef<HTMLDivElement>(null);
+  const newsRef = useRef<{ news: NewsEvent[]; candles: Candle[] }>({ news, candles });
+  newsRef.current = { news, candles };
+  const drawNewsRef = useRef<() => void>(() => {});
   const toolRef = useRef(tool);
   toolRef.current = tool;
   const addRef = useRef(onAddDrawing);
@@ -112,7 +117,49 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
     el.addEventListener("mousedown", onDown);
     el.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
-    chart.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r && r.from < 30) olderRef.current(); });
+    chart.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r && r.from < 30) olderRef.current(); drawNewsRef.current(); });
+    chart.timeScale().subscribeSizeChange(() => drawNewsRef.current());
+
+    // News: a triangle per bar along the bottom of the price pane, with the release time (UTC) inside.
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const hhmm = (t: number) => { const d = new Date(t * 1000); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
+    drawNewsRef.current = () => {
+      const layer = newsLayer.current;
+      if (!layer) return;
+      const { news: ev, candles: cs } = newsRef.current;
+      layer.replaceChildren();
+      if (!ev.length || !cs.length) return;
+      const ts2 = chart.timeScale();
+      const range = ts2.getVisibleLogicalRange();
+      if (!range) return;
+      const width = chart.paneSize(0).width;
+      layer.style.width = `${width}px`;
+      layer.style.top = `${chart.paneSize(0).height - 30}px`;
+      // Group events by the bar they fall in.
+      const groups = new Map<number, NewsEvent[]>();
+      let bi = 0;
+      for (const e of ev) {
+        while (bi + 1 < cs.length && cs[bi + 1]!.time <= e.time) bi++;
+        if (cs[bi]!.time > e.time) continue;
+        if (bi < range.from - 1 || bi > range.to + 1) continue;
+        const g = groups.get(bi);
+        if (g) g.push(e); else groups.set(bi, [e]);
+      }
+      const barPx = width / Math.max(1, range.to - range.from);
+      let lastX = -Infinity;
+      for (const [i, g] of groups) {
+        const x = ts2.logicalToCoordinate(i as never);
+        if (x === null || x < 0 || x > width) continue;
+        if (x - lastX < 30 && barPx < 30) continue; // too crowded at this zoom: skip overlapping triangles
+        lastX = x;
+        const el2 = document.createElement("div");
+        el2.className = "news-tri";
+        el2.style.left = `${x}px`;
+        el2.innerHTML = `<span>${hhmm(g[0]!.time)}</span>${g.length > 1 ? `<b>${g.length}</b>` : ""}`;
+        el2.title = g.map((e) => `${hhmm(e.time)} UTC  ${e.currency}  ${e.title}`).join("\n");
+        layer.appendChild(el2);
+      }
+    };
     return () => { el.removeEventListener("mousedown", onDown); el.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); chart.remove(); chartRef.current = null; candleRef.current = null; lineRefs.current = []; drawSeries.current = []; drawLines.current = []; priceLines.current = []; markersRef.current = null; };
   }, []);
 
@@ -198,6 +245,8 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
     if (selectedTrade.tp !== null) add(selectedTrade.tp, "#4caf50", "TP");
   }, [selectedTrade]);
 
+  useEffect(() => { drawNewsRef.current(); }, [news, candles]);
+
   // Drawings.
   useEffect(() => { pendingTrend.current = null; }, [tool]);
   useEffect(() => {
@@ -231,6 +280,7 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
   return (
     <>
       <div ref={box} className={`chart ${tool !== "cursor" ? "drawing" : ""}`} />
+      <div ref={newsLayer} className="news-layer" />
       <a className="brand-logo" href="https://www.pueanalytics.com" target="_blank" rel="noreferrer" title="PUE Analytics">
         <img src="/brand/pue-analytics.svg" alt="PUE Analytics" />
       </a>

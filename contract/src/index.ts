@@ -214,6 +214,14 @@ export interface RunSummary {
   netR: number;
 }
 
+/** Economic calendar event. time = release time, unix seconds UTC. */
+export interface NewsEvent {
+  time: number;
+  currency: string;
+  impact: string;
+  title: string;
+}
+
 export interface ApiError {
   error: string;
 }

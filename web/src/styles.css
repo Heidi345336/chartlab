@@ -64,7 +64,7 @@ th, td { padding: 3px 8px; border-bottom: 1px solid #1c1f26; white-space: nowrap
 .autofit { position: absolute; right: 70px; bottom: 34px; z-index: 5; padding: 2px 8px; font-size: 11px; opacity: .8; }
 .credit { color: #5d6370; font-size: 11px; text-decoration: none; }
 .credit:hover { color: #9aa0ac; }
-.brand-logo { position: absolute; left: 12px; bottom: 34px; z-index: 5; opacity: .85; line-height: 0; }
+.brand-logo { position: absolute; left: 12px; top: 10px; z-index: 5; opacity: .85; line-height: 0; }
 .brand-logo:hover { opacity: 1; }
 .brand-logo img { height: 18px; width: auto; }
 .about-btn { background: transparent; border-color: transparent; color: #7d8390; }
@@ -130,3 +130,13 @@ button.danger:hover { border-color: #ef5350; }
 .dp-foot button { background: transparent; border-color: transparent; color: #4f8cff; }
 .toolbar > *, .toolbar button { white-space: nowrap; flex-shrink: 0; }
 .modal-bg { z-index: 100; }
+/* ---- news triangles ---- */
+.news-layer { position: absolute; left: 0; height: 30px; pointer-events: none; z-index: 4; }
+.news-tri { position: absolute; bottom: 0; width: 34px; height: 28px; transform: translateX(-50%); pointer-events: auto; cursor: help;
+  background: #ff8c00; clip-path: polygon(50% 0, 100% 100%, 0 100%); display: flex; align-items: flex-end; justify-content: center; }
+.news-tri span { font-size: 8.5px; font-weight: 700; color: #081f44; padding-bottom: 2px; letter-spacing: -.2px; }
+.news-tri b { position: absolute; top: 6px; font-size: 8px; color: #081f44; }
+.news-tri:hover { background: #ffb347; }
+/* ---- brand ---- */
+.brand { display: flex; align-items: center; gap: 7px; }
+.brand img { height: 20px; width: auto; }

@@ -1,5 +1,5 @@
 import type {
-  BacktestRequest, BacktestResult, BotInfo, CandlesResponse, IndicatorResult, IndicatorsRequest, RunSummary, SymbolInfo, Timeframe,
+  BacktestRequest, BacktestResult, BotInfo, NewsEvent, CandlesResponse, IndicatorResult, IndicatorsRequest, RunSummary, SymbolInfo, Timeframe,
 } from "@chartlab/contract";
 
 export type SymbolEntry = SymbolInfo & { baseTimeframe: Timeframe; timeframes: Timeframe[]; sample?: boolean };
@@ -14,5 +14,6 @@ export interface Api {
   runBacktest(req: BacktestRequest): Promise<BacktestResult>;
   runs(): Promise<RunSummary[]>;
   run(id: string): Promise<BacktestResult>;
+  news(symbol: string, from: number, to: number): Promise<NewsEvent[]>;
   importCsv(symbol: string, tf: Timeframe, file: File): Promise<SymbolInfo>;
 }

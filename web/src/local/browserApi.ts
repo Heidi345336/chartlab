@@ -1,6 +1,6 @@
 // In-browser implementation of the API, used by the hosted site. Same behaviour as the local server.
-import { TIMEFRAMES, TIMEFRAME_SECONDS, type BacktestResult, type Candle, type Timeframe } from "@chartlab/contract";
-import { aggregate, computeIndicator, endIndex, mergeCandles, parseCandleCsv } from "@chartlab/engine";
+import { TIMEFRAMES, TIMEFRAME_SECONDS, type NewsEvent, type BacktestResult, type Candle, type Timeframe } from "@chartlab/contract";
+import { aggregate, computeIndicator, endIndex, mergeCandles, newsFor, parseCandleCsv } from "@chartlab/engine";
 import { bots } from "@chartlab/bots";
 import type { Api, SymbolEntry } from "../apiTypes.js";
 import { allRuns, allSymbols, getRun, getSymbol, putRun, putSymbol } from "./db.js";
@@ -12,6 +12,7 @@ interface RemoteSymbol { symbol: string; baseTimeframe: Timeframe; firstTime: nu
 let manifestP: Promise<RemoteSymbol[]> | null = null;
 const manifest = () => (manifestP ??= fetch("/data/manifest.json").then((r) => (r.ok ? (r.json() as Promise<RemoteSymbol[]>) : [])).catch(() => []));
 
+let newsP: Promise<NewsEvent[]> | null = null;
 const tfsFrom = (base: Timeframe) => TIMEFRAMES.filter((t) => TIMEFRAME_SECONDS[t] >= TIMEFRAME_SECONDS[base]);
 const cache = new Map<string, Candle[]>();
 const chunkP = new Map<string, Promise<Candle[]>>();
@@ -163,6 +164,11 @@ export const browserApi: Api = {
     const r = await getRun(id);
     if (!r) throw new Error("Run not found.");
     return r;
+  },
+
+  async news(symbol, from, to) {
+    newsP ??= fetch("/data/news.json").then((r) => (r.ok ? (r.json() as Promise<NewsEvent[]>) : [])).catch(() => []);
+    return newsFor(await newsP, symbol, from, to);
   },
 
   async importCsv(symbolRaw, tf, file) {

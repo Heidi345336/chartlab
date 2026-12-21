@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { TIMEFRAME_SECONDS, type BacktestResult, type Candle, type IndicatorResult, type IndicatorSpec, type Timeframe, type Trade } from "@chartlab/contract";
+import { TIMEFRAME_SECONDS, type NewsEvent, type BacktestResult, type Candle, type IndicatorResult, type IndicatorSpec, type Timeframe, type Trade } from "@chartlab/contract";
 import { api, type SymbolEntry } from "./api.js";
 import { Chart, type Drawing } from "./Chart.js";
 import { ToolRail, type Tool } from "./ToolRail.js";
@@ -37,6 +37,8 @@ export function App() {
   const [drawingsBySymbol, setDrawingsBySymbol] = useState<Record<string, Drawing[]>>({});
   const [railWide, setRailWide] = useState(true);
   const [gotoDate, setGotoDate] = useState("");
+  const [news, setNews] = useState<NewsEvent[]>([]);
+  const [showNews, setShowNews] = useState(true);
   const loadingOlder = useRef(false);
   const drawings = drawingsBySymbol[symbol] ?? [];
   const visibleSpecs = specs.filter((s) => !hidden.has(s.id));
@@ -75,6 +77,13 @@ export function App() {
       .then(setIndicators).catch((e: unknown) => setError(msg(e)));
   }, [candles, specs, hidden, symbol, tf]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // News for the loaded bars.
+  useEffect(() => {
+    const first = candles[0], last = candles[candles.length - 1];
+    if (!symbol || !first || !last || !showNews) { setNews([]); return; }
+    api.news(symbol, first.time, last.time + TIMEFRAME_SECONDS[tf]).then(setNews).catch(() => setNews([]));
+  }, [candles, symbol, tf, showNews]);
+
   const loadOlder = useCallback(() => {
     const first = candles[0];
     if (!hasMore || !first || loadingOlder.current) return;
@@ -105,7 +114,7 @@ export function App() {
   return (
     <div className="app">
       <header className="toolbar">
-        <span className="brand">ChartLab</span>
+        <span className="brand"><img src="/brand/pue-symbol.svg" alt="" />ChartLab</span>
         <select value={symbol} onChange={(e) => setSymbol(e.target.value)} title="Symbol">
           {symbols.length === 0 && <option value="">No data yet</option>}
           {symbols.map((s) => <option key={s.symbol} value={s.symbol}>{s.symbol}</option>)}
@@ -139,12 +148,13 @@ export function App() {
           onClearDrawings={() => setDrawingsBySymbol((d) => ({ ...d, [symbol]: [] }))}
           specs={specs} selectedId={selectedSpec} onSelect={setSelectedSpec} hidden={hidden}
           onToggleHidden={(id) => setHidden((h) => { const n = new Set(h); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
-          expanded={railWide} onToggleExpanded={() => setRailWide(!railWide)} />
+          expanded={railWide} onToggleExpanded={() => setRailWide(!railWide)}
+          showNews={showNews} onToggleNews={() => setShowNews(!showNews)} />
         <section className="chart-wrap">
           {symbols.length === 0
             ? <div className="empty">No market data yet. Click <b>Import data</b> to load a CSV.</div>
             : <Chart candles={candles} indicators={indicators} specs={visibleSpecs}
-                tool={tool} drawings={drawings} onAddDrawing={(d) => setDrawingsBySymbol((all) => ({ ...all, [symbol]: [...(all[symbol] ?? []), d] }))} trades={result && result.request.symbol === symbol && result.request.timeframe === tf ? result.trades : []}
+                news={news} tool={tool} drawings={drawings} onAddDrawing={(d) => setDrawingsBySymbol((all) => ({ ...all, [symbol]: [...(all[symbol] ?? []), d] }))} trades={result && result.request.symbol === symbol && result.request.timeframe === tf ? result.trades : []}
                 selectedTrade={selected} onNeedOlder={loadOlder} focus={focus} />}
         </section>
         <aside className="side">

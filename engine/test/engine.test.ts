@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defineBot, type Candle, type CostSettings } from "@chartlab/contract";
-import { aggregate, cleanCandles, computeMetrics, ema, rsi, runBacktest, sma } from "../src/index.js";
+import { aggregate, cleanCandles, newsCurrencies, newsFor, computeMetrics, ema, rsi, runBacktest, sma } from "../src/index.js";
 
 const noCost: CostSettings = { useBarSpread: false, fixedSpread: 0, commission: 0, slippage: 0 };
 const bar = (i: number, o: number, h: number, l: number, c: number, spread = 0): Candle => ({ time: 1_700_000_000 + i * 60, open: o, high: h, low: l, close: c, spread });
@@ -106,5 +106,16 @@ describe("cleanCandles", () => {
     const b = (i: number, p: number) => ({ time: i, open: p, high: p, low: p, close: p, spread: 0 });
     const out = cleanCandles([b(1, 1.1), b(2, 1965), b(3, 1.1), b(4, -0.0001), b(5, 1.1), b(6, 1.5), b(7, 1.5)]);
     expect(out.map((c) => c.time)).toEqual([1, 3, 5, 6, 7]);
+  });
+});
+
+describe("news", () => {
+  it("picks currencies by symbol", () => {
+    expect(newsCurrencies("EURUSD")).toEqual(["EUR", "USD"]);
+    expect(newsCurrencies("XAUUSD")).toEqual(["USD"]);
+  });
+  it("filters by time and currency", () => {
+    const ev = [10, 20, 30, 40].map((time, i) => ({ time, currency: i % 2 ? "USD" : "JPY", impact: "High", title: String(time) }));
+    expect(newsFor(ev, "XAUUSD", 15, 40).map((e) => e.time)).toEqual([20, 40]);
   });
 });

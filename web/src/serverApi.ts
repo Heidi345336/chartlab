@@ -1,4 +1,4 @@
-import type { BacktestResult, BotInfo, CandlesResponse, IndicatorResult, RunSummary, SymbolInfo } from "@chartlab/contract";
+import type { NewsEvent, BacktestResult, BotInfo, CandlesResponse, IndicatorResult, RunSummary, SymbolInfo } from "@chartlab/contract";
 import type { Api, SymbolEntry } from "./apiTypes.js";
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -23,6 +23,7 @@ export const serverApi: Api = {
   runBacktest: (req) => post<BacktestResult>("/api/backtests", req),
   runs: () => call<RunSummary[]>("/api/backtests"),
   run: (id) => call<BacktestResult>(`/api/backtests/${encodeURIComponent(id)}`),
+  news: (symbol, from, to) => call<NewsEvent[]>(`/api/news?${new URLSearchParams({ symbol, from: String(from), to: String(to) })}`),
   importCsv: (symbol, tf, file) =>
     call<SymbolInfo>(`/api/import?${new URLSearchParams({ symbol, timeframe: tf })}`, { method: "POST", headers: { "Content-Type": "text/csv" }, body: file }),
 };
