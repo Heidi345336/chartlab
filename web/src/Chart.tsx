@@ -64,6 +64,16 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
     const chart = createChart(box.current, {
       autoSize: true,
       // Logo hidden; the TradingView credit their licence asks for is a text link in the toolbar instead.
+      // Crosshair time label: short weekday first, e.g. "Fri 13 Mar '26 01:00" (UTC).
+      localization: {
+        timeFormatter: (t: Time) => {
+          const d = new Date((t as number) * 1000);
+          const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()];
+          const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()];
+          const hh = String(d.getUTCHours()).padStart(2, "0"), mm = String(d.getUTCMinutes()).padStart(2, "0");
+          return `${day} ${d.getUTCDate()} ${mon} '${String(d.getUTCFullYear()).slice(2)}  ${hh}:${mm}`;
+        },
+      },
       layout: { attributionLogo: false, background: { type: ColorType.Solid, color: "#0f1115" }, textColor: "#c9ccd3", panes: { separatorColor: "#2a2e39" } },
       grid: { vertLines: { color: "#1c1f26" }, horzLines: { color: "#1c1f26" } },
       crosshair: { mode: CrosshairMode.Normal },
