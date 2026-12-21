@@ -199,3 +199,7 @@ button.danger:hover { border-color: #ef5350; }
 .chart-corner button { width: 28px; height: 26px; padding: 3px; background: rgba(18,21,27,.85); border: 1px solid #2f3440; border-radius: 5px; }
 .chart-corner button.on { border-color: #2962ff; }
 .chart-corner svg { width: 18px; height: 18px; fill: none; stroke: #c9ccd3; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.side { position: relative; transition: width .15s; }
+.side.collapsed { width: 28px; overflow: hidden; }
+.side-toggle { position: absolute; top: 6px; right: 6px; z-index: 2; width: 22px; height: 22px; padding: 0; font-size: 14px; line-height: 1; }
+.side.collapsed .side-toggle { right: 3px; }

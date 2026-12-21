@@ -35,6 +35,7 @@ export function App() {
   const [showImport, setShowImport] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [wide, setWide] = useState(false);
+  const [sideOpen, setSideOpen] = useState(true);
   const toggleFull = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen(); };
   const [showPicker, setShowPicker] = useState(false);
   const [selectedSpec, setSelectedSpec] = useState<string | null>(null);
@@ -136,6 +137,7 @@ export function App() {
       else if (k === "t") setTool("trend");
       else if (k === "n") setShowNews((s) => !s);
       else if (k === "w") setWide((w) => !w);
+      else if (k === "p") setSideOpen((o) => !o);
       else if (k === "f") toggleFull();
     };
     window.addEventListener("keydown", onKey);
@@ -233,13 +235,16 @@ export function App() {
           </div>}
           {rp.active && <ReplayBar r={replay} time={candles[rp.cut]?.time} />}
         </section>
-        <aside className="side">
+        <aside className={`side ${sideOpen ? "" : "collapsed"}`}>
+          <button className="side-toggle" title={sideOpen ? "Hide this panel (P)" : "Show the panel (P)"} onClick={() => setSideOpen((o) => !o)}>{sideOpen ? "»" : "«"}</button>
+          {sideOpen && <>
           {drawings.find((d) => d.id === selDrawing)
             ? <DrawingProps d={drawings.find((d) => d.id === selDrawing)!} onChange={(d) => setDrawings((ds) => ds.map((x) => (x.id === d.id ? d : x)))} onDelete={() => deleteDrawing(selDrawing)} />
             : <PropertiesPanel spec={specs.find((s) => s.id === selectedSpec) ?? null}
             onChange={(s) => setSpecs((all) => all.map((x) => (x.id === s.id ? s : x)))}
             onRemove={() => { setSpecs((all) => all.filter((x) => x.id !== selectedSpec)); setSelectedSpec(null); }} />}
           <BacktestPanel symbol={symbol} lastPrice={candles[candles.length - 1]?.close ?? null} timeframe={tf} onResult={onResult} onError={setError} />
+          </>}
         </aside>
       </main>
 
