@@ -1,5 +1,6 @@
 import { DatePicker } from "./DatePicker.js";
 import { ChartTargetToggle } from "./ChartTarget.js";
+import { useDrag } from "./useDrag.js";
 
 /** First second of the page after the one starting at `start`. */
 export const pageEndOf = (start: number, unit: PageUnit, bucket: (t: number, u: PageUnit) => number) => bucket(start + (unit === "MN1" ? 32 : unit === "W1" ? 7.5 : 1.5) * 86400, unit);
@@ -19,9 +20,10 @@ export function PageBar({ start, unit, bars, onUnit, onPrev, onNext, onDate, onE
   target?: "both" | "1" | "2"; onTarget?: (t: "both" | "1" | "2") => void;
   start: number; unit: PageUnit; bars: number; onUnit: (u: PageUnit) => void; onPrev: () => void; onNext: () => void; onDate: (t: number) => void; onExit: () => void;
 }) {
+  const { style, handle } = useDrag("chartlab.pageBarPos");
   return (
-    <div className="page-bar">
-      <b className="rp-title">PAGE</b>
+    <div className="page-bar" style={style}>
+      <b {...handle} className="rp-title drag-handle">⠿ PAGE</b>
       {target && onTarget && <ChartTargetToggle value={target} onChange={onTarget} />}
       <select value={unit} onChange={(e) => onUnit(e.target.value as PageUnit)} title="How much to show at a time">
         {(Object.keys(NAMES) as PageUnit[]).map((u) => <option key={u} value={u}>{NAMES[u]}</option>)}

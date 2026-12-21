@@ -237,6 +237,15 @@ export function App() {
     } catch (e) { setError(msg(e)); }
   }, [candles, loadCandles, tf]);
 
+  /** Scrolls to a time, loading the bars around it if needed. */
+  const showTime = useCallback(async (t: number) => {
+    const first = candles[0]?.time ?? Infinity, last = candles[candles.length - 1]?.time ?? -Infinity;
+    try {
+      if (t < first || t > last) await loadCandles(t + TIMEFRAME_SECONDS[tf] * 200);
+      setFocus((f) => ({ time: t, seq: (f?.seq ?? 0) + 1 }));
+    } catch (e) { setError(msg(e)); }
+  }, [candles, loadCandles, tf]);
+
   const onResult = (r: BacktestResult) => {
     setResult(r);
     setSelected(null);
@@ -296,6 +305,7 @@ export function App() {
                 news={news} tool={tool} drawings={drawings} barSeconds={TIMEFRAME_SECONDS[tf]} selectedDrawing={selDrawing} onSelectDrawing={(id) => { setSelDrawing(id); if (id) setSelectedSpec(null); }}
                 onCreateDrawing={(d) => { setDrawings((ds) => [...ds, d]); setTool("cursor"); setSelDrawing(d.id); setSelectedSpec(null); }}
                 onChangeDrawing={(d) => setDrawings((ds) => ds.map((x) => (x.id === d.id ? d : x)))} trades={rp.active ? rp.trades : result && result.request.symbol === symbol && result.request.timeframe === tf ? result.trades : []}
+                setups={!rp.active && result && result.request.symbol === symbol && result.request.timeframe === tf ? result.setups ?? [] : []}
                 selectedTrade={selected} onNeedOlder={loadOlder} focus={focus} />}
           {symbols.length > 0 && <div className="chart-corner">
             <select className="layout-pick" value={layout} title="Chart windows" onChange={(e) => setLayout(e.target.value as Layout)}>
@@ -310,7 +320,8 @@ export function App() {
             onPrev={pagePrev} onNext={pageNext} onDate={(t) => openPage(t, shownPage.unit)}
             {...(twoPages ? { target: pageTarget, onTarget: setPageTarget } : {})}
             onExit={() => { setPage(null); setPage2(null); loadCandles().catch((e: unknown) => setError(msg(e))); }} />}
-          {rp.active && <ReplayBar r={replay} time={candles[rp.cut]?.time} {...(paneCount >= 2 ? { target: pageTarget, onTarget: setPageTarget } : {})} onRestart={(t) => {
+          {rp.active && <ReplayBar r={replay} time={candles[rp.cut]?.time} {...(paneCount >= 2 ? { target: pageTarget, onTarget: setPageTarget } : {})}
+            onRepick={() => { replay.stop(); setTool("replay"); }} onRestart={(t) => {
             loadCandles(t + TIMEFRAME_SECONDS[tf] * 200).then(() => setPendingStart(t)).catch((er: unknown) => setError(msg(er)));
           }} />}
           </div>
@@ -334,7 +345,7 @@ export function App() {
         </aside>
       </main>
 
-      {result && <Results result={result} selected={selected} onSelect={(t) => void showTrade(t)} open={resultsOpen} onToggle={() => setResultsOpen((o) => !o)} />}
+      {result && <Results result={result} selected={selected} onSelect={(t) => void showTrade(t)} onSetup={(t) => void showTime(t)} open={resultsOpen} onToggle={() => setResultsOpen((o) => !o)} />}
       {showAbout && (
         <div className="modal-bg" onClick={() => setShowAbout(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>

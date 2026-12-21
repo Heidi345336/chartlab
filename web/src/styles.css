@@ -267,3 +267,15 @@ body.dragging-drawing, body.dragging-drawing * { cursor: grabbing !important; us
 .results-toggle { float: right; margin-left: 8px; }
 .results.closed { height: auto; min-height: 0; }
 .results.closed > :not(.results-head) { display: none; }
+
+/* Floating bars: drag by the ⠿ title; the replay bar can shrink to a strip. */
+.drag-handle { cursor: grab; user-select: none; touch-action: none; padding: 2px 4px; border-radius: 4px; }
+.drag-handle:hover { background: rgba(41,98,255,.15); }
+.drag-handle:active { cursor: grabbing; }
+.replay-bar.rp-mini { display: flex; align-items: center; gap: 8px; white-space: nowrap; padding: 4px 8px; }
+.replay-bar.rp-mini button { padding: 3px 9px; font-size: 12px; }
+.news-tri.upcoming { opacity: .5; }
+.setups tr.setup-setup td:last-child { color: #f5c542; }
+.setups tr.setup-order td:last-child { color: #7ea2ff; }
+.setups tr.setup-skip td:last-child { color: #8a8f99; }
+.setups tr { cursor: pointer; }

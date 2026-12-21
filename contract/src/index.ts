@@ -91,6 +91,8 @@ export interface BotContext<I extends Record<string, number>> {
   sell(order: OrderRequest): void;
   close(): void;
   cancelPending(): void;
+  /** Logs a setup step (shown on the chart and in the Setups list). kind: "setup" (default), "order" or "skip". */
+  note(text: string, kind?: SetupKind, price?: number): void;
 }
 
 export interface BotDefinition<I extends Record<string, number> = Record<string, number>> {
@@ -105,6 +107,10 @@ export interface BotDefinition<I extends Record<string, number> = Record<string,
 export function defineBot<I extends Record<string, number>>(def: BotDefinition<I>): BotDefinition<I> {
   return def;
 }
+
+/** A step a bot logged while finding a setup. time = the bar it was logged on. */
+export type SetupKind = "setup" | "order" | "skip";
+export interface SetupNote { time: number; text: string; kind: SetupKind; price?: number }
 
 // ---------- Backtest ----------
 export interface CostSettings {
@@ -180,6 +186,8 @@ export interface BacktestResult {
   metrics: Metrics;
   /** Cumulative R after each trade. */
   equityR: number[];
+  /** Setup steps the bot logged (bots that call ctx.note). */
+  setups?: SetupNote[];
 }
 
 // ---------- API ----------

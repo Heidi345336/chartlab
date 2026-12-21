@@ -1,0 +1,118 @@
+import { defineBot } from "@chartlab/contract";
+import { chartSeconds, emaSeries, higherTf, runState, serverWeek } from "./helpers.js";
+
+/**
+ * Heidi's 1H trend / 5m pullback. Run on M5.
+ * 1. 1H trend: EMA20 above EMA50 = buys only, below = sells only.
+ * 2. A finished 1H candle touches the 1H EMA20 and closes on the trend side: the setup is armed.
+ * 3. "The move" on 5m (within armBars): a close past the last 5m swing high (buys) / low (sells),
+ *    with the 5m EMA20 on the trend side of the 5m EMA50.
+ * 4. A limit order sits at the 5m EMA50 (moved every bar) for up to orderBars.
+ * 5. Stop: beyond the nearest 5m swing to the left that gives at least minStopAtr x 5m ATR of risk;
+ *    if the nearest is too tight, the next one further out; none within lookback = no trade.
+ * 6. Target tpR. Only the first trade of each week (oneAWeek 1).
+ * Every step is logged (ctx.note) so each setup can be checked on the chart.
+ */
+interface St {
+  lastH1: number; emaLen: number; f1: Float64Array; s1: Float64Array;
+  phase: 0 | 1 | 2; dir: number; armedAt: number; placedAt: number; stop: number; noted: boolean;
+  highs: { i: number; p: number }[]; lows: { i: number; p: number }[]; tradedWeek: number;
+}
+const state = runState<St>(() => ({
+  lastH1: -1, emaLen: 0, f1: new Float64Array(0), s1: new Float64Array(0),
+  phase: 0, dir: 0, armedAt: 0, placedAt: 0, stop: NaN, noted: false, highs: [], lows: [], tradedWeek: -1,
+}));
+const f2 = (n: number) => n.toFixed(2);
+
+export const pullback5 = defineBot({
+  id: "pullback-5m",
+  name: "1H trend, 5m pullback",
+  description: "Your 1H EMA20/50 trend + 5m pullback: 1H candle touches the 1H EMA20, the 5m breaks structure in the trend direction, limit order at the 5m EMA50, stop beyond 5m structure (not tighter than 1 ATR), 10R. First trade of the week only. Every setup step is listed in Setups and marked on the chart. Run on M5.",
+  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 1 },
+  onBar(ctx) {
+    const p = ctx.inputs, cs = ctx.candles, i = ctx.index, bar = ctx.bar;
+    const sec = chartSeconds(cs, i);
+    if (sec > 300) return;
+    const st = state(cs, i);
+    const wk = serverWeek(bar.time);
+
+    // Confirm 5m fractal swings (pivot bars each side).
+    const P = p.pivot, k = i - P;
+    if (k - P >= 0) {
+      let isH = true, isL = true;
+      for (let q = k - P; q <= k + P; q++) { if (cs[q]!.high > cs[k]!.high) isH = false; if (cs[q]!.low < cs[k]!.low) isL = false; }
+      if (isH) st.highs.push({ i: k, p: cs[k]!.high });
+      if (isL) st.lows.push({ i: k, p: cs[k]!.low });
+      if (st.highs.length > 400) st.highs.splice(0, 200);
+      if (st.lows.length > 400) st.lows.splice(0, 200);
+    }
+
+    if (ctx.position) {
+      if (st.phase !== 0) { st.tradedWeek = serverWeek(ctx.position.entryTime); st.phase = 0; }
+      return;
+    }
+    const reset = (why: string) => { if (ctx.pendingOrders) ctx.cancelPending(); ctx.note(why, "skip"); st.phase = 0; };
+    if (p.oneAWeek && st.tradedWeek === wk) { if (st.phase) reset("Already traded this week"); return; }
+
+    // 1H trend and touch of the 1H EMA20, on each finished 1H candle.
+    const h1 = higherTf(cs, 3600, sec);
+    const n1 = h1.closedBy[i]!;
+    if (n1 !== st.lastH1) {
+      st.lastH1 = n1;
+      if (st.emaLen !== h1.bars.length) { st.f1 = emaSeries(h1.bars, p.fast); st.s1 = emaSeries(h1.bars, p.slow); st.emaLen = h1.bars.length; }
+      const h = n1 - 1, f = st.f1[h], s = st.s1[h], c = h1.bars[h];
+      if (c && f !== undefined && s !== undefined && Number.isFinite(f) && Number.isFinite(s)) {
+        const trend = f > s ? 1 : f < s ? -1 : 0;
+        if (st.phase && trend !== st.dir) { reset("1H trend flipped - setup dropped"); }
+        if (st.phase === 0 && trend) {
+          const touch = trend === 1 ? c.low <= f && c.close > f : c.high >= f && c.close < f;
+          if (touch) {
+            st.phase = 1; st.dir = trend; st.armedAt = i;
+            ctx.note(`1H touched EMA${p.fast} - looking for 5m ${trend === 1 ? "buy" : "sell"} move`, "setup", f);
+          }
+        }
+      }
+    }
+    if (st.phase === 0) return;
+
+    const e20 = ctx.ema(p.fast), e50 = ctx.ema(p.slow), atr = ctx.atr(p.atrPeriod);
+    if (e20 === null || e50 === null || atr === null || atr <= 0) return;
+    const d = st.dir;
+
+    if (st.phase === 1) {
+      if (i - st.armedAt > p.armBars) { reset("No 5m move in time - setup dropped"); return; }
+      const sw = d === 1 ? st.highs[st.highs.length - 1] : st.lows[st.lows.length - 1];
+      const prev = cs[i - 1]!;
+      if (!sw || sw.i < st.armedAt - p.lookback) return;
+      const broke = d === 1 ? bar.close > sw.p && prev.close <= sw.p : bar.close < sw.p && prev.close >= sw.p;
+      if (!broke || (d === 1 ? e20 <= e50 : e20 >= e50)) return;
+      st.phase = 2; st.placedAt = i; st.noted = false; st.stop = NaN;
+      ctx.note(`5m move: broke swing ${d === 1 ? "high" : "low"} ${f2(sw.p)} - waiting for EMA${p.slow}`, "setup", sw.p);
+    }
+
+    // phase 2: limit at the 5m EMA50, stop beyond structure.
+    if (i - st.placedAt > p.orderBars) { reset("Limit not filled in time - setup dropped"); return; }
+    if (!Number.isNaN(st.stop) && (d === 1 ? bar.close < st.stop : bar.close > st.stop)) { reset(`Closed past the stop ${f2(st.stop)} before filling - dropped`); return; }
+    const price = e50;
+    // Both EMAs must point the trade's way whenever the order is live (1H is checked on every 1H close above).
+    if (d === 1 ? e20 <= e50 : e20 >= e50) { if (ctx.pendingOrders) ctx.cancelPending(); return; }
+    if (d === 1 ? price >= bar.close : price <= bar.close) return; // price already through the EMA: wait
+    const buf = p.stopBufAtr * atr, minRisk = p.minStopAtr * atr;
+    const pool = d === 1 ? st.lows : st.highs;
+    let stop = NaN;
+    for (let q = pool.length - 1; q >= 0; q--) {
+      const s = pool[q]!;
+      if (s.i < i - p.lookback) break;
+      const lvl = d === 1 ? s.p - buf : s.p + buf;
+      const risk = d === 1 ? price - lvl : lvl - price;
+      if (risk >= minRisk) { stop = lvl; break; }
+    }
+    if (Number.isNaN(stop)) { if (!st.noted) { ctx.note(`No structure stop at least ${f2(minRisk)} away - waiting`, "skip"); st.noted = true; } return; }
+    const first = Number.isNaN(st.stop);
+    st.stop = stop;
+    if (ctx.pendingOrders) ctx.cancelPending();
+    const order = { type: "limit" as const, price, sl: stop, tpR: p.tpR, expiryBars: 1, tag: d === 1 ? "Pullback buy" : "Pullback sell" };
+    if (d === 1) ctx.buy(order); else ctx.sell(order);
+    if (first) { ctx.note(`Limit ${d === 1 ? "buy" : "sell"} at EMA${p.slow} ${f2(price)}, SL ${f2(stop)} (risk ${f2(Math.abs(price - stop))}), ${p.tpR}R`, "order", price); }
+  },
+});

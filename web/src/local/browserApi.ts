@@ -147,7 +147,7 @@ export const browserApi: Api = {
     if (!out.ok) throw new Error(out.error);
     const result: BacktestResult = {
       id: crypto.randomUUID(), createdAt: Date.now(), request: { ...req, inputs }, botName: bot.name, bars: data.length,
-      trades: out.trades, equityR: out.equityR, metrics: out.metrics,
+      trades: out.trades, equityR: out.equityR, setups: out.setups, metrics: out.metrics,
     };
     await putRun(result);
     return result;

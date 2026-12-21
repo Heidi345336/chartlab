@@ -1,5 +1,5 @@
 import type {
-  BotContext, BotDefinition, Candle, CostSettings, ExitReason, OrderRequest, Position, Side, Trade,
+  BotContext, BotDefinition, Candle, CostSettings, ExitReason, OrderRequest, Position, SetupNote, Side, Trade,
 } from "@chartlab/contract";
 import { atr, ema, rsi, sma } from "./indicators.js";
 
@@ -31,6 +31,7 @@ interface OpenPos extends Position {
 export interface EngineResult {
   trades: Trade[];
   equityR: number[];
+  setups: SetupNote[];
 }
 
 export function runBacktest(
@@ -48,6 +49,7 @@ export function runBacktest(
   };
 
   const trades: Trade[] = [];
+  const setups: SetupNote[] = [];
   const equityR: number[] = [];
   let pos: OpenPos | null = null;
   let pending: Pending[] = [];
@@ -162,6 +164,7 @@ export function runBacktest(
       sell: place("short"),
       close: () => { closeRequested = true; },
       cancelPending: () => { pending = []; },
+      note: (text, kind = "setup", price) => { if (setups.length < 20000) setups.push({ time: c.time, text, kind, ...(price !== undefined ? { price } : {}) }); },
     };
     bot.onBar(ctx);
   }
@@ -172,5 +175,5 @@ export function runBacktest(
     const p: OpenPos = endPos;
     closePos(p.side === "long" ? last.close : last.close + spreadAt(last), last.time, candles.length - 1, "end");
   }
-  return { trades, equityR };
+  return { trades, equityR, setups };
 }

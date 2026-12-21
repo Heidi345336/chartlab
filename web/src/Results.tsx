@@ -5,7 +5,7 @@ const fmtTime = (t: number) => new Date(t * 1000).toISOString().slice(0, 16).rep
 const px = (n: number) => n.toFixed(n < 20 ? 5 : n < 500 ? 3 : 2);
 const r2 = (n: number) => `${n >= 0 ? "+" : ""}${n.toFixed(2)}`;
 
-export function Results({ result, selected, onSelect, open, onToggle }: { result: BacktestResult; selected: Trade | null; onSelect: (t: Trade) => void; open: boolean; onToggle: () => void }) {
+export function Results({ result, selected, onSelect, onSetup, open, onToggle }: { result: BacktestResult; selected: Trade | null; onSelect: (t: Trade) => void; onSetup: (time: number) => void; open: boolean; onToggle: () => void }) {
   const m = result.metrics;
   const tiles: [string, string, boolean?][] = [
     ["Trades", String(m.trades)],
@@ -51,6 +51,18 @@ export function Results({ result, selected, onSelect, open, onToggle }: { result
             ))}</tbody>
           </table>
         </div>
+        {result.setups && result.setups.length > 0 && (
+          <div className="trades setups">
+            <table>
+              <thead><tr><th>Setup time</th><th>Step</th></tr></thead>
+              <tbody>{result.setups.map((s, i) => (
+                <tr key={i} className={`setup-${s.kind}`} onClick={() => onSetup(s.time)} title="Show on the chart">
+                  <td>{fmtTime(s.time)}</td><td>{s.text}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )}
       </div>
     </section>
   );

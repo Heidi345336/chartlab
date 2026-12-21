@@ -18,10 +18,10 @@ export function run(req: BacktestRequest): BacktestResult {
   const data = all.filter((c) => (req.from === undefined || c.time >= req.from) && (req.to === undefined || c.time <= req.to));
   if (data.length < 2) throw new UserError("Not enough bars in that date range.");
   const inputs = { ...bot.inputs, ...req.inputs };
-  const { trades, equityR } = runBacktest(data, bot, inputs, req.costs);
+  const { trades, equityR, setups } = runBacktest(data, bot, inputs, req.costs);
   const result: BacktestResult = {
     id: randomUUID(), createdAt: Date.now(), request: { ...req, inputs }, botName: bot.name, bars: data.length,
-    trades, equityR, metrics: computeMetrics(trades, TIMEFRAME_SECONDS[req.timeframe]),
+    trades, equityR, setups, metrics: computeMetrics(trades, TIMEFRAME_SECONDS[req.timeframe]),
   };
   saveRun(result);
   return result;

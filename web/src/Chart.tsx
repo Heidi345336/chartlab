@@ -3,7 +3,7 @@ import {
   CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, LineSeries, LineStyle, LineType,
   type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time, type UTCTimestamp,
 } from "lightweight-charts";
-import type { Candle, IndicatorResult, IndicatorSpec, NewsEvent, Trade } from "@chartlab/contract";
+import type { Candle, IndicatorResult, IndicatorSpec, NewsEvent, Trade, SetupNote } from "@chartlab/contract";
 import type { Tool } from "./ToolRail.js";
 import type { Drawing } from "./drawings.js";
 import { DrawingLayer, type OrderLine } from "./DrawingLayer.js";
@@ -15,6 +15,8 @@ interface Props {
   indicators: IndicatorResult[];
   specs: IndicatorSpec[];
   trades: Trade[];
+  /** Setup steps a bot logged; drawn as small markers. */
+  setups?: SetupNote[];
   selectedTrade: Trade | null;
   /** Called when the user scrolls near the left edge. */
   onNeedOlder: () => void;
@@ -41,10 +43,11 @@ interface Props {
 
 const ts = (t: number) => t as UTCTimestamp;
 
-export function Chart({ candles, indicators, specs, trades, selectedTrade, onNeedOlder, focus, tool, drawings, onCreateDrawing, onChangeDrawing, selectedDrawing, onSelectDrawing, barSeconds, news, orderLines, onOrderLine, replaying, fitSeq = 0, resetKey = 0, onReplayPick }: Props) {
+export function Chart({ candles, indicators, specs, trades, setups, selectedTrade, onNeedOlder, focus, tool, drawings, onCreateDrawing, onChangeDrawing, selectedDrawing, onSelectDrawing, barSeconds, news, orderLines, onOrderLine, replaying, fitSeq = 0, resetKey = 0, onReplayPick }: Props) {
   const newsLayer = useRef<HTMLDivElement>(null);
-  const newsRef = useRef<{ news: NewsEvent[]; candles: Candle[] }>({ news, candles });
-  newsRef.current = { news, candles };
+  const newsRef = useRef<{ news: NewsEvent[]; candles: Candle[]; ahead: number; barSeconds: number }>({ news, candles, ahead: 0, barSeconds });
+  // In replay the calendar is known in advance: show the next 24 hours of releases to the right of the last bar.
+  newsRef.current = { news, candles, ahead: replaying ? 86400 : 0, barSeconds };
   const drawNewsRef = useRef<() => void>(() => {});
   const [ready, setReady] = useState<{ chart: IChartApi; series: ISeriesApi<"Candlestick"> } | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -125,7 +128,7 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
     drawNewsRef.current = () => {
       const layer = newsLayer.current;
       if (!layer) return;
-      const { news: ev, candles: cs } = newsRef.current;
+      const { news: ev, candles: cs, ahead, barSeconds: bs } = newsRef.current;
       layer.replaceChildren();
       if (!ev.length || !cs.length) return;
       const ts2 = chart.timeScale();
@@ -137,13 +140,18 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
       // Group events by the bar they fall in.
       const groups = new Map<number, NewsEvent[]>();
       let bi = 0;
+      const lastT = cs[cs.length - 1]!.time;
       for (const e of ev) {
         while (bi + 1 < cs.length && cs[bi + 1]!.time <= e.time) bi++;
         if (cs[bi]!.time > e.time) continue;
-        if (bi === cs.length - 1 && cs.length > 1 && e.time >= cs[bi]!.time * 2 - cs[bi - 1]!.time) continue; // after the last bar
-        if (bi < range.from - 1 || bi > range.to + 1) continue;
-        const g = groups.get(bi);
-        if (g) g.push(e); else groups.set(bi, [e]);
+        let at = bi;
+        if (bi === cs.length - 1 && e.time >= lastT + bs) { // after the last bar
+          if (e.time > lastT + ahead) continue;
+          at = bi + Math.floor((e.time - lastT) / bs);
+        }
+        if (at < range.from - 1 || at > range.to + 1) continue;
+        const g = groups.get(at);
+        if (g) g.push(e); else groups.set(at, [e]);
       }
       const barPx = width / Math.max(1, range.to - range.from);
       let lastX = -Infinity;
@@ -156,10 +164,10 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
         // Colour = highest impact on this bar: red high, yellow medium, green low.
         const rank = (i: string) => (/high/i.test(i) ? 3 : /med/i.test(i) ? 2 : 1);
         const top = Math.max(...g.map((e) => rank(e.impact)));
-        el2.className = `news-tri ${top === 3 ? "high" : top === 2 ? "medium" : "low"}`;
+        el2.className = `news-tri ${top === 3 ? "high" : top === 2 ? "medium" : "low"}${i >= cs.length ? " upcoming" : ""}`;
         el2.style.left = `${x}px`;
         el2.innerHTML = `<span>${hhmm(g[0]!.time)}</span>${g.length > 1 ? `<b>${g.length}</b>` : ""}`;
-        el2.title = g.map((e) => `${hhmm(e.time)} UTC  ${e.currency}  [${e.impact}]  ${e.title}`).join("\n");
+        el2.title = (i >= cs.length ? "Coming up:\n" : "") + g.map((e) => `${hhmm(e.time)}  ${e.currency}  [${e.impact}]  ${e.title}`).join("\n");
         layer.appendChild(el2);
       }
     };
@@ -238,9 +246,14 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
         marks.push({ time: ts(t.exitTime), position: t.side === "long" ? "aboveBar" : "belowBar", shape: "circle", color: t.r > 0 ? "#4caf50" : "#ff5252", text: `${t.r >= 0 ? "+" : ""}${t.r.toFixed(2)}R` });
       }
     }
+    for (const s of setups ?? []) {
+      if (s.time < first || s.time > last) continue;
+      const color = s.kind === "order" ? "#5b8cff" : s.kind === "skip" ? "#8a8f99" : "#f5c542";
+      marks.push({ time: ts(s.time), position: "aboveBar", shape: "square", color, size: 0.6, text: s.text.length > 22 ? `${s.text.slice(0, 21)}…` : s.text });
+    }
     marks.sort((a, b) => (a.time as number) - (b.time as number));
     m.setMarkers(marks);
-  }, [trades, candles]);
+  }, [trades, setups, candles]);
 
   // Entry / SL / TP lines for the selected trade.
   useEffect(() => {
@@ -256,7 +269,7 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
     if (selectedTrade.tp !== null) add(selectedTrade.tp, "#4caf50", "TP");
   }, [selectedTrade]);
 
-  useEffect(() => { drawNewsRef.current(); }, [news, candles]);
+  useEffect(() => { drawNewsRef.current(); }, [news, candles, replaying]);
 
   // Page mode: fit the whole page on screen.
   useEffect(() => {
