@@ -24,20 +24,26 @@ export function useReplay(candles: Candle[], costs: ManualCosts, needMore: () =>
   }, [s.speed]);
   const stop = useCallback(() => setS((r) => ({ ...r, active: false, playing: false, pos: null })), []);
 
-  /** Moves one bar forward and checks the open position against it. */
-  const step = useCallback(() => setS((r) => {
+  /** Moves forward one bar, or `seconds` of time, checking the open position on every bar passed. */
+  const advance = useCallback((seconds = 0) => setS((r) => {
     const cs = cRef.current;
     if (!r.active || r.cut >= cs.length - 1) return { ...r, playing: false };
-    const cut = r.cut + 1, bar = cs[cut]!;
-    let { pos, trades, balance } = r;
-    if (pos) {
-      const t = stepManual(pos, trades.length + 1, bar, cut, costRef.current);
-      if (t) { trades = [...trades, t]; balance += t.r * balance * RISK_PCT / 100; pos = null; }
-    }
+    const target = (cs[r.cut]!.time) + seconds;
+    let { cut, pos, trades, balance } = r;
+    do {
+      cut++;
+      const bar = cs[cut]!;
+      if (pos) {
+        const t = stepManual(pos, trades.length + 1, bar, cut, costRef.current);
+        if (t) { trades = [...trades, t]; balance += t.r * balance * RISK_PCT / 100; pos = null; }
+      }
+    } while (cut < cs.length - 1 && cs[cut + 1]!.time <= target);
     return { ...r, cut, pos, trades, balance };
   }), []);
+  const step = useCallback(() => advance(0), [advance]);
 
-  useEffect(() => { if (s.active && s.cut >= candles.length - 20) needMore(); }, [s.active, s.cut, candles.length, needMore]);
+  // Keep plenty of bars loaded ahead (a week of M1 is ~7,000 bars).
+  useEffect(() => { if (s.active && s.cut >= candles.length - 8000) needMore(); }, [s.active, s.cut, candles.length, needMore]);
   useEffect(() => {
     if (!s.playing) return;
     const id = setInterval(step, 1000 / s.speed);
@@ -67,7 +73,7 @@ export function useReplay(candles: Candle[], costs: ManualCosts, needMore: () =>
   const bar = candles[s.cut];
   const live = s.pos && bar ? openR(s.pos, bar, costs) : 0;
   return {
-    s, start, stop, step, order, closeNow, moveLine, openRNow: live,
+    s, start, stop, step, advance, order, closeNow, moveLine, openRNow: live,
     setPlaying: (p: boolean) => setS((r) => ({ ...r, playing: p })),
     setSpeed: (v: number) => setS((r) => ({ ...r, speed: v })),
   };

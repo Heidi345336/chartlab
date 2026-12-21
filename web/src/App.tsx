@@ -66,6 +66,8 @@ export function App() {
   }, [candles, symbol, tf]);
   const replay = useReplay(candles, replayCosts, loadNewer);
   const rp = replay.s;
+  const [pendingStart, setPendingStart] = useState<number | null>(null);
+  useEffect(() => { if (pendingStart !== null) { replay.start(pendingStart); setPendingStart(null); } }, [candles, pendingStart]); // eslint-disable-line react-hooks/exhaustive-deps
   const shownCandles = rp.active ? candles.slice(0, rp.cut + 1) : candles;
   const orderLines = rp.pos ? [
     { id: "entry", price: rp.pos.entryPrice, color: "#9aa0ac", label: `${rp.pos.side === "long" ? "Long" : "Short"} entry`, draggable: false },
@@ -129,7 +131,7 @@ export function App() {
       if ((k === "delete" || k === "backspace") && selRef.current) { e.preventDefault(); deleteDrawing(selRef.current); return; }
       if (replayRef.current.s.active) {
         if (k === " ") { e.preventDefault(); replayRef.current.setPlaying(!replayRef.current.s.playing); return; }
-        if (k === "arrowright") { e.preventDefault(); replayRef.current.step(); return; }
+        if (k === "arrowright") { e.preventDefault(); (document.querySelector(".replay-bar button[title^='Jump']") as HTMLButtonElement | null)?.click(); return; }
         if (k === "b") { replayRef.current.order("long"); return; }
         if (k === "s") { replayRef.current.order("short"); return; }
       }
@@ -240,7 +242,9 @@ export function App() {
             </button>
             <button title="Full screen (F)" onClick={toggleFull}><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M7 9h4M7 9v3M17 15h-4M17 15v-3" /></svg></button>
           </div>}
-          {rp.active && <ReplayBar r={replay} time={candles[rp.cut]?.time} />}
+          {rp.active && <ReplayBar r={replay} time={candles[rp.cut]?.time} onRestart={(t) => {
+            loadCandles(t + TIMEFRAME_SECONDS[tf] * 200).then(() => setPendingStart(t)).catch((er: unknown) => setError(msg(er)));
+          }} />}
           </div>
           {symbols.length > 0 && Array.from({ length: layout - 1 }, (_, k) => {
             const alt = symbols.filter((x) => x.symbol !== symbol);
