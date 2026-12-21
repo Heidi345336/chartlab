@@ -116,7 +116,15 @@ describe("news", () => {
   });
   it("filters by time and currency", () => {
     const ev = [10, 20, 30, 40].map((time, i) => ({ time, currency: i % 2 ? "USD" : "JPY", impact: "High", title: String(time) }));
-    expect(newsFor(ev, "XAUUSD", 15, 40).map((e) => e.time)).toEqual([20, 40]);
+    expect(newsFor(ev, "EURUSD", 15, 40).map((e) => e.time)).toEqual([20, 40]);
+  });
+  it("moves news onto the broker clock for XAUUSD (NFP lands on the 15:30 spike bar)", () => {
+    const summer = Date.UTC(2025, 5, 6, 12, 30) / 1000, winter = Date.UTC(2025, 0, 10, 13, 30) / 1000;
+    const ev = [winter, summer].map((time) => ({ time, currency: "USD", impact: "High", title: "Nonfarm Payrolls" }));
+    const at = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
+    expect(newsFor(ev, "XAUUSD", 0, 2e9).map((e) => at(e.time))).toEqual(["15:30", "15:30"]);
+    expect(newsFor(ev, "EURUSD", 0, 2e9).map((e) => at(e.time))).toEqual(["13:30", "12:30"]);
+    expect(newsFor(ev, "XAUUSD", winter + 7200, winter + 7200).length).toBe(1);
   });
 });
 
