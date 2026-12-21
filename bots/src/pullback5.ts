@@ -32,7 +32,7 @@ export const pullback5 = defineBot({
   id: "pullback-5m",
   name: "1H trend, 5m pullback",
   description: "Your 1H EMA20/50 trend + 5m pullback: 1H candle touches the 1H EMA20 (armClose 1 = must close back past it), the 5m EMA20 crosses the 50 in the trend direction (moveType 0 = 5m break of structure instead), limit at the 5m EMA20 (entryEma 50 for the EMA50) only after a candle clears it by 0.5 ATR; if price runs 2R away without pulling back the move is gone and it waits for a new cross, stop beyond 5m structure (not tighter than 1 ATR), target last week's open/close when it's 1.5R+ away, else 10R (tpLevel 0 = always 10R). First trade of the week only. Every setup step is listed in Setups and marked on the chart. Run on M5.",
-  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 1, moveType: 1, entryEma: 20, armClose: 0, tpLevel: 1, minLevelR: 1.5, awayAtr: 0.5, goneR: 2, need4h: 0, h4Bars: 3 },
+  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 1, moveType: 1, entryEma: 20, armClose: 0, tpLevel: 1, minLevelR: 1.5, awayAtr: 0.5, goneR: 2, need4h: 0, h4Bars: 3, near4hR: 0, near4hTpR: 0 },
   onBar(ctx) {
     const p = ctx.inputs, cs = ctx.candles, i = ctx.index, bar = ctx.bar;
     const sec = chartSeconds(cs, i);
@@ -159,6 +159,17 @@ export const pullback5 = defineBot({
       if (risk >= minRisk) { stop = lvl; break; }
     }
     if (Number.isNaN(stop)) { if (!st.noted) { ctx.note(`No structure stop at least ${f2(minRisk)} away - waiting`, "skip"); st.noted = true; } return; }
+    // near4hR > 0: skip when the 4H EMA20 sits just behind the entry (on the stop side, within near4hR x risk) and hasn't been reached yet: a deeper pullback to it is likely.
+    let near = false;
+    if (p.near4hR > 0) {
+      const e4 = st.f4[n4 - 1];
+      const behind = e4 !== undefined && Number.isFinite(e4) ? (d === 1 ? price - e4 : e4 - price) : NaN;
+      if (behind > 0 && behind <= p.near4hR * Math.abs(price - stop)) {
+        // near4hTpR > 0: take it with a small target instead of skipping.
+        if (p.near4hTpR > 0) near = true;
+        else { reset(`4H EMA${p.fast} ${f2(e4!)} just ${d === 1 ? "below" : "above"} - deeper pullback likely, skipped`); return; }
+      }
+    }
     const first = Number.isNaN(st.stop);
     st.stop = stop;
     if (ctx.pendingOrders) ctx.cancelPending();
@@ -170,9 +181,10 @@ export const pullback5 = defineBot({
       const dist = d === 1 ? L - price : price - L;
       if (dist >= p.minLevelR * risk && (Number.isNaN(lvl) || Math.abs(L - price) < Math.abs(lvl - price))) lvl = L;
     }
-    const tgt = Number.isNaN(lvl) ? { tpR: p.tpR } : { tp: lvl };
+    if (near) lvl = NaN;
+    const tgt = near ? { tpR: p.near4hTpR } : Number.isNaN(lvl) ? { tpR: p.tpR } : { tp: lvl };
     const order = { type: "limit" as const, price, sl: stop, ...tgt, expiryBars: 1, tag: d === 1 ? "Pullback buy" : "Pullback sell" };
     if (d === 1) ctx.buy(order); else ctx.sell(order);
-    if (first) { ctx.note(`Limit ${d === 1 ? "buy" : "sell"} at EMA${p.entryEma} ${f2(price)}, SL ${f2(stop)} (risk ${f2(risk)}), ${Number.isNaN(lvl) ? `${p.tpR}R` : `TP last week's level ${f2(lvl)} (${f2(Math.abs(lvl - price) / risk)}R)`}`, "order", price); }
+    if (first) { ctx.note(`Limit ${d === 1 ? "buy" : "sell"} at EMA${p.entryEma} ${f2(price)}, SL ${f2(stop)} (risk ${f2(risk)}), ${near ? `${p.near4hTpR}R (4H EMA${p.fast} close behind)` : Number.isNaN(lvl) ? `${p.tpR}R` : `TP last week's level ${f2(lvl)} (${f2(Math.abs(lvl - price) / risk)}R)`}`, "order", price); }
   },
 });
