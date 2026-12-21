@@ -16,12 +16,12 @@ import { chartSeconds, emaSeries, higherTf, runState, serverWeek } from "./helpe
 interface St {
   lastH1: number; emaLen: number; f1: Float64Array; s1: Float64Array;
   phase: 0 | 1 | 2; dir: number; armedAt: number; placedAt: number; stop: number; noted: boolean;
-  highs: { i: number; p: number }[]; lows: { i: number; p: number }[]; tradedWeek: number;
+  highs: { i: number; p: number }[]; lows: { i: number; p: number }[]; tradedWeek: number; away: boolean;
   week: number; wOpen: number; pOpen: number; pClose: number;
 }
 const state = runState<St>(() => ({
   lastH1: -1, emaLen: 0, f1: new Float64Array(0), s1: new Float64Array(0),
-  phase: 0, dir: 0, armedAt: 0, placedAt: 0, stop: NaN, noted: false, highs: [], lows: [], tradedWeek: -1,
+  phase: 0, dir: 0, armedAt: 0, placedAt: 0, stop: NaN, noted: false, highs: [], lows: [], tradedWeek: -1, away: false,
   week: -1, wOpen: NaN, pOpen: NaN, pClose: NaN,
 }));
 const f2 = (n: number) => n.toFixed(2);
@@ -29,8 +29,8 @@ const f2 = (n: number) => n.toFixed(2);
 export const pullback5 = defineBot({
   id: "pullback-5m",
   name: "1H trend, 5m pullback",
-  description: "Your 1H EMA20/50 trend + 5m pullback: 1H candle touches the 1H EMA20 (armClose 1 = must close back past it), the 5m EMA20 crosses the 50 in the trend direction (moveType 0 = 5m break of structure instead), limit order at the 5m EMA20 (entryEma 50 for the EMA50), stop beyond 5m structure (not tighter than 1 ATR), target last week's open/close when it's 1.5R+ away, else 10R (tpLevel 0 = always 10R). First trade of the week only. Every setup step is listed in Setups and marked on the chart. Run on M5.",
-  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 1, moveType: 1, entryEma: 20, armClose: 0, tpLevel: 1, minLevelR: 1.5 },
+  description: "Your 1H EMA20/50 trend + 5m pullback: 1H candle touches the 1H EMA20 (armClose 1 = must close back past it), the 5m EMA20 crosses the 50 in the trend direction (moveType 0 = 5m break of structure instead), limit at the 5m EMA20 (entryEma 50 for the EMA50) only after a candle clears it by 0.5 ATR; if price runs 2R away without pulling back the move is gone and it waits for a new cross, stop beyond 5m structure (not tighter than 1 ATR), target last week's open/close when it's 1.5R+ away, else 10R (tpLevel 0 = always 10R). First trade of the week only. Every setup step is listed in Setups and marked on the chart. Run on M5.",
+  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 1, moveType: 1, entryEma: 20, armClose: 0, tpLevel: 1, minLevelR: 1.5, awayAtr: 0.5, goneR: 2 },
   onBar(ctx) {
     const p = ctx.inputs, cs = ctx.candles, i = ctx.index, bar = ctx.bar;
     const sec = chartSeconds(cs, i);
@@ -96,7 +96,7 @@ export const pullback5 = defineBot({
         if (a1 === null || b1 === null) return;
         const crossed = d === 1 ? e20 > e50 && a1 <= b1 : e20 < e50 && a1 >= b1;
         if (!crossed) return;
-        st.phase = 2; st.placedAt = i; st.noted = false; st.stop = NaN;
+        st.phase = 2; st.placedAt = i; st.noted = false; st.stop = NaN; st.away = false;
         ctx.note(`5m move: EMA${p.fast} crossed ${d === 1 ? "above" : "below"} EMA${p.slow} - waiting for EMA${p.entryEma}`, "setup", e50);
       } else {
         const sw = d === 1 ? st.highs[st.highs.length - 1] : st.lows[st.lows.length - 1];
@@ -104,7 +104,7 @@ export const pullback5 = defineBot({
         if (!sw || sw.i < st.armedAt - p.lookback) return;
         const broke = d === 1 ? bar.close > sw.p && prev.close <= sw.p : bar.close < sw.p && prev.close >= sw.p;
         if (!broke || (d === 1 ? e20 <= e50 : e20 >= e50)) return;
-        st.phase = 2; st.placedAt = i; st.noted = false; st.stop = NaN;
+        st.phase = 2; st.placedAt = i; st.noted = false; st.stop = NaN; st.away = false;
         ctx.note(`5m move: broke swing ${d === 1 ? "high" : "low"} ${f2(sw.p)} - waiting for EMA${p.entryEma}`, "setup", sw.p);
       }
     }
@@ -115,6 +115,19 @@ export const pullback5 = defineBot({
     const price = p.entryEma === p.fast ? e20 : e50;
     // Both EMAs must point the trade's way whenever the order is live (1H is checked on every 1H close above).
     if (d === 1 ? e20 <= e50 : e20 >= e50) { if (ctx.pendingOrders) ctx.cancelPending(); return; }
+    // No order until a whole 5m candle has cleared the entry EMA by awayAtr x ATR: the pullback must come after the move, not during the cross.
+    if (!st.away) {
+      const clear = d === 1 ? bar.low - price >= p.awayAtr * atr : price - bar.high >= p.awayAtr * atr;
+      if (!clear) return;
+      st.away = true;
+      ctx.note(`Price moved away from EMA${p.entryEma} - limit now live`, "setup", price);
+    }
+    // Move gone: price ran goneR x risk away from the entry EMA without pulling back. Drop it and wait for a brand-new 5m cross.
+    if (!Number.isNaN(st.stop) && (d === 1 ? bar.close - price : price - bar.close) >= p.goneR * Math.abs(price - st.stop)) {
+      if (ctx.pendingOrders) ctx.cancelPending();
+      ctx.note(`Move ran ${p.goneR}R+ without a pullback - waiting for a new 5m cross`, "skip");
+      st.phase = 1; return;
+    }
     if (d === 1 ? price >= bar.close : price <= bar.close) return; // price already through the EMA: wait
     const buf = p.stopBufAtr * atr, minRisk = p.minStopAtr * atr;
     const pool = d === 1 ? st.lows : st.highs;
