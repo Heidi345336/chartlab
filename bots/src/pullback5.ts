@@ -29,8 +29,8 @@ const f2 = (n: number) => n.toFixed(2);
 export const pullback5 = defineBot({
   id: "pullback-5m",
   name: "1H trend, 5m pullback",
-  description: "Your 1H EMA20/50 trend + 5m pullback: 1H candle touches the 1H EMA20 (armClose 1 = must close back past it), the 5m EMA20 crosses the 50 in the trend direction (moveType 0 = 5m break of structure instead), limit order at the 5m EMA50, stop beyond 5m structure (not tighter than 1 ATR), 10R (tpLevel 1 = target last week's open/close when it's 1.5R+ away). First trade of the week only. Every setup step is listed in Setups and marked on the chart. Run on M5.",
-  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 1, moveType: 1, entryEma: 50, armClose: 0, tpLevel: 0, minLevelR: 1.5 },
+  description: "Your 1H EMA20/50 trend + 5m pullback: 1H candle touches the 1H EMA20 (armClose 1 = must close back past it), the 5m EMA20 crosses the 50 in the trend direction (moveType 0 = 5m break of structure instead), limit order at the 5m EMA20 (entryEma 50 for the EMA50), stop beyond 5m structure (not tighter than 1 ATR), target last week's open/close when it's 1.5R+ away, else 10R (tpLevel 0 = always 10R). First trade of the week only. Every setup step is listed in Setups and marked on the chart. Run on M5.",
+  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 1, moveType: 1, entryEma: 20, armClose: 0, tpLevel: 1, minLevelR: 1.5 },
   onBar(ctx) {
     const p = ctx.inputs, cs = ctx.candles, i = ctx.index, bar = ctx.bar;
     const sec = chartSeconds(cs, i);
