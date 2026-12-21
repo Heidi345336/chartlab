@@ -17,6 +17,7 @@ export function MiniPane({ symbols, initialSymbol, initialTf, specs, showNews }:
   const [indicators, setIndicators] = useState<IndicatorResult[]>([]);
   const [news, setNews] = useState<NewsEvent[]>([]);
   const loading = useRef(false);
+  const indSeq = useRef(0);
   const current = symbols.find((s) => s.symbol === symbol);
 
   useEffect(() => { if (current && !current.timeframes.includes(tf)) setTf(current.timeframes[0] ?? "H1"); }, [current, tf]);
@@ -27,7 +28,8 @@ export function MiniPane({ symbols, initialSymbol, initialTf, specs, showNews }:
   useEffect(() => {
     const last = candles[candles.length - 1];
     if (!last) return;
-    api.indicators({ symbol, timeframe: tf, limit: candles.length, to: last.time, specs }).then(setIndicators).catch(none);
+    const seq = ++indSeq.current;
+    api.indicators({ symbol, timeframe: tf, limit: candles.length, to: last.time, specs }).then((r) => { if (seq === indSeq.current) setIndicators(r); }).catch(none);
   }, [candles, specs]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const first = candles[0], last = candles[candles.length - 1];

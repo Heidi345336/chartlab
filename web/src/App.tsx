@@ -56,6 +56,7 @@ export function App() {
   const [news, setNews] = useState<NewsEvent[]>([]);
   const [showNews, setShowNews] = useState(true);
   const loadingOlder = useRef(false);
+  const indSeq = useRef(0);
   const drawings = drawingsBySymbol[symbol] ?? [];
   const [selDrawing, setSelDrawing] = useState<string | null>(null);
   const setDrawings = useCallback((f: (d: Drawing[]) => Drawing[]) => setDrawingsBySymbol((all) => ({ ...all, [symbol]: f(all[symbol] ?? []) })), [symbol]);
@@ -114,8 +115,10 @@ export function App() {
   useEffect(() => {
     const last = candles[candles.length - 1];
     if (!symbol || !last) { setIndicators([]); return; }
+    // Only the newest request may update the chart: an older, slower one (e.g. from before a timeframe switch) is dropped.
+    const seq = ++indSeq.current;
     api.indicators({ symbol, timeframe: tf, limit: candles.length, to: last.time, specs: visibleSpecs })
-      .then(setIndicators).catch((e: unknown) => setError(msg(e)));
+      .then((r) => { if (seq === indSeq.current) setIndicators(r); }).catch((e: unknown) => setError(msg(e)));
   }, [candles, specs, hidden, symbol, tf]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const undoDrawing = useCallback(() => setDrawingsBySymbol((d) => ({ ...d, [symbol]: (d[symbol] ?? []).slice(0, -1) })), [symbol]);
