@@ -16,6 +16,7 @@ import { DatePicker } from "./DatePicker.js";
 import { newSpec } from "./indicatorCatalog.js";
 import { BacktestPanel } from "./BacktestPanel.js";
 import { Results } from "./Results.js";
+import { PaneToggle } from "./PaneToggle.js";
 import { ImportDialog } from "./ImportDialog.js";
 
 const PAGE = 3000;
@@ -60,6 +61,7 @@ export function App() {
   const [tool, setTool] = useState<Tool>("cursor");
   const [drawingsBySymbol, setDrawingsBySymbol] = useState<Record<string, Drawing[]>>({});
   const [railWide, setRailWide] = useState(true);
+  const [resultsOpen, setResultsOpen] = useState(true);
   const [gotoDate, setGotoDate] = useState("");
   const [news, setNews] = useState<NewsEvent[]>([]);
   const [showNews, setShowNews] = useState(true);
@@ -320,7 +322,7 @@ export function App() {
           })}
         </section>
         <aside className={`side ${sideOpen ? "" : "collapsed"}`}>
-          <button className="side-toggle" title={sideOpen ? "Hide this panel (P)" : "Show the panel (P)"} onClick={() => setSideOpen((o) => !o)}>{sideOpen ? "»" : "«"}</button>
+          <PaneToggle className="side-toggle" dir={sideOpen ? "right" : "left"} title={sideOpen ? "Hide this panel (P)" : "Show the panel (P)"} onClick={() => setSideOpen((o) => !o)} />
           {sideOpen && <>
           {drawings.find((d) => d.id === selDrawing)
             ? <DrawingProps d={drawings.find((d) => d.id === selDrawing)!} onChange={(d) => setDrawings((ds) => ds.map((x) => (x.id === d.id ? d : x)))} onDelete={() => deleteDrawing(selDrawing)} />
@@ -332,7 +334,7 @@ export function App() {
         </aside>
       </main>
 
-      {result && <Results result={result} selected={selected} onSelect={(t) => void showTrade(t)} />}
+      {result && <Results result={result} selected={selected} onSelect={(t) => void showTrade(t)} open={resultsOpen} onToggle={() => setResultsOpen((o) => !o)} />}
       {showAbout && (
         <div className="modal-bg" onClick={() => setShowAbout(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>

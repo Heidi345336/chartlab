@@ -1,10 +1,11 @@
 import type { BacktestResult, Trade } from "@chartlab/contract";
+import { PaneToggle } from "./PaneToggle.js";
 
 const fmtTime = (t: number) => new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ");
 const px = (n: number) => n.toFixed(n < 20 ? 5 : n < 500 ? 3 : 2);
 const r2 = (n: number) => `${n >= 0 ? "+" : ""}${n.toFixed(2)}`;
 
-export function Results({ result, selected, onSelect }: { result: BacktestResult; selected: Trade | null; onSelect: (t: Trade) => void }) {
+export function Results({ result, selected, onSelect, open, onToggle }: { result: BacktestResult; selected: Trade | null; onSelect: (t: Trade) => void; open: boolean; onToggle: () => void }) {
   const m = result.metrics;
   const tiles: [string, string, boolean?][] = [
     ["Trades", String(m.trades)],
@@ -20,8 +21,9 @@ export function Results({ result, selected, onSelect }: { result: BacktestResult
   const req = result.request;
 
   return (
-    <section className="results">
+    <section className={`results ${open ? "" : "closed"}`}>
       <div className="results-head">
+        <PaneToggle className="results-toggle" dir={open ? "down" : "up"} title={open ? "Hide the results" : "Show the results"} onClick={onToggle} />
         <b>{result.botName}</b> on {req.symbol} {req.timeframe} · {result.bars.toLocaleString()} bars ·
         inputs {Object.entries(req.inputs).map(([k, v]) => `${k}=${v}`).join(", ")}
       </div>

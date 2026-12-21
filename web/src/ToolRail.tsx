@@ -36,7 +36,7 @@ export function ToolRail(p: Props) {
   return (
     <nav className={`rail ${p.expanded ? "wide" : ""}`}>
       <RailButton tip={p.expanded ? "Collapse menu" : "Expand menu"} sub="Show or hide the labels" onClick={p.onToggleExpanded}>
-        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg><span>Menu</span>
+        <svg viewBox="0 0 24 24" style={{ transform: `rotate(${p.expanded ? 180 : 0}deg)` }}><path d="M6 6l6 6-6 6M13 6l6 6-6 6" /></svg><span>Collapse</span>
       </RailButton>
       <div className="rail-sec">Tools</div>
       {TOOLS.map((t) => (
