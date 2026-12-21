@@ -5,8 +5,8 @@ import { chartSeconds, emaSeries, higherTf, runState, serverWeek } from "./helpe
  * Heidi's 1H trend / 5m pullback. Run on M5.
  * 1. 1H trend: EMA20 above EMA50 = buys only, below = sells only.
  * 2. A finished 1H candle touches the 1H EMA20 and closes on the trend side: the setup is armed.
- * 3. "The move" on 5m (within armBars): a close past the last 5m swing high (buys) / low (sells),
- *    with the 5m EMA20 on the trend side of the 5m EMA50.
+ * 3. "The move" on 5m (within armBars): moveType 1 = the 5m EMA20 crosses the EMA50 in the trend direction;
+ *    moveType 0 = a close past the last 5m swing high/low with the 5m EMAs on the trend side.
  * 4. A limit order sits at the 5m EMA50 (moved every bar) for up to orderBars.
  * 5. Stop: beyond the nearest 5m swing to the left that gives at least minStopAtr x 5m ATR of risk;
  *    if the nearest is too tight, the next one further out; none within lookback = no trade.
@@ -27,8 +27,8 @@ const f2 = (n: number) => n.toFixed(2);
 export const pullback5 = defineBot({
   id: "pullback-5m",
   name: "1H trend, 5m pullback",
-  description: "Your 1H EMA20/50 trend + 5m pullback: 1H candle touches the 1H EMA20, the 5m breaks structure in the trend direction, limit order at the 5m EMA50, stop beyond 5m structure (not tighter than 1 ATR), 10R. First trade of the week only. Every setup step is listed in Setups and marked on the chart. Run on M5.",
-  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 1 },
+  description: "Your 1H EMA20/50 trend + 5m pullback: 1H candle touches the 1H EMA20, the 5m EMA20 crosses the 50 in the trend direction (moveType 0 = 5m break of structure instead), limit order at the 5m EMA50, stop beyond 5m structure (not tighter than 1 ATR), 10R. First trade of the week only. Every setup step is listed in Setups and marked on the chart. Run on M5.",
+  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 1, moveType: 1 },
   onBar(ctx) {
     const p = ctx.inputs, cs = ctx.candles, i = ctx.index, bar = ctx.bar;
     const sec = chartSeconds(cs, i);
@@ -81,13 +81,23 @@ export const pullback5 = defineBot({
 
     if (st.phase === 1) {
       if (i - st.armedAt > p.armBars) { reset("No 5m move in time - setup dropped"); return; }
-      const sw = d === 1 ? st.highs[st.highs.length - 1] : st.lows[st.lows.length - 1];
-      const prev = cs[i - 1]!;
-      if (!sw || sw.i < st.armedAt - p.lookback) return;
-      const broke = d === 1 ? bar.close > sw.p && prev.close <= sw.p : bar.close < sw.p && prev.close >= sw.p;
-      if (!broke || (d === 1 ? e20 <= e50 : e20 >= e50)) return;
-      st.phase = 2; st.placedAt = i; st.noted = false; st.stop = NaN;
-      ctx.note(`5m move: broke swing ${d === 1 ? "high" : "low"} ${f2(sw.p)} - waiting for EMA${p.slow}`, "setup", sw.p);
+      if (p.moveType === 1) {
+        // The move = the 5m EMA20 crossing the EMA50 in the trend direction.
+        const a1 = ctx.ema(p.fast, 1), b1 = ctx.ema(p.slow, 1);
+        if (a1 === null || b1 === null) return;
+        const crossed = d === 1 ? e20 > e50 && a1 <= b1 : e20 < e50 && a1 >= b1;
+        if (!crossed) return;
+        st.phase = 2; st.placedAt = i; st.noted = false; st.stop = NaN;
+        ctx.note(`5m move: EMA${p.fast} crossed ${d === 1 ? "above" : "below"} EMA${p.slow} - waiting for EMA${p.slow}`, "setup", e50);
+      } else {
+        const sw = d === 1 ? st.highs[st.highs.length - 1] : st.lows[st.lows.length - 1];
+        const prev = cs[i - 1]!;
+        if (!sw || sw.i < st.armedAt - p.lookback) return;
+        const broke = d === 1 ? bar.close > sw.p && prev.close <= sw.p : bar.close < sw.p && prev.close >= sw.p;
+        if (!broke || (d === 1 ? e20 <= e50 : e20 >= e50)) return;
+        st.phase = 2; st.placedAt = i; st.noted = false; st.stop = NaN;
+        ctx.note(`5m move: broke swing ${d === 1 ? "high" : "low"} ${f2(sw.p)} - waiting for EMA${p.slow}`, "setup", sw.p);
+      }
     }
 
     // phase 2: limit at the 5m EMA50, stop beyond structure.
