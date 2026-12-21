@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import { defineBot, type Candle, type CostSettings } from "@chartlab/contract";
+import { aggregate, computeMetrics, ema, rsi, runBacktest, sma } from "../src/index.js";
+
+const noCost: CostSettings = { useBarSpread: false, fixedSpread: 0, commission: 0, slippage: 0 };
+const bar = (i: number, o: number, h: number, l: number, c: number, spread = 0): Candle => ({ time: 1_700_000_000 + i * 60, open: o, high: h, low: l, close: c, spread });
+
+/** Bot that buys at market on bar `at` with the given SL/TP. */
+const buyAt = (at: number, slDistance: number, tpR: number) => defineBot({
+  id: "t", name: "t", description: "", inputs: {},
+  onBar(ctx) { if (ctx.index === at) ctx.buy({ slDistance, tpR }); },
+});
+
+describe("indicators", () => {
+  it("sma", () => { expect(sma([1, 2, 3, 4], 2)).toEqual([null, 1.5, 2.5, 3.5]); });
+  it("ema seeds with sma", () => {
+    const e = ema([1, 2, 3, 4], 3);
+    expect(e[2]).toBe(2);
+    expect(e[3]).toBeCloseTo(3);
+  });
+  it("rsi is 100 on a straight rise", () => { expect(rsi([1, 2, 3, 4, 5], 3)[4]).toBe(100); });
+});
+
+describe("backtest fills", () => {
+  it("market buy fills next open and hits TP for +2R", () => {
+    const cs = [bar(0, 100, 101, 99, 100), bar(1, 100, 101, 99.5, 100.5), bar(2, 100.5, 103, 100, 102.5)];
+    const { trades } = runBacktest(cs, buyAt(0, 1, 2), {}, noCost);
+    expect(trades).toHaveLength(1);
+    expect(trades[0]!.entryPrice).toBe(100);
+    expect(trades[0]!.exitReason).toBe("tp");
+    expect(trades[0]!.r).toBeCloseTo(2);
+  });
+  it("SL and TP in the same bar counts as SL", () => {
+    const cs = [bar(0, 100, 100, 100, 100), bar(1, 100, 100, 100, 100), bar(2, 100, 105, 95, 100)];
+    const { trades } = runBacktest(cs, buyAt(0, 1, 2), {}, noCost);
+    expect(trades[0]!.exitReason).toBe("sl");
+    expect(trades[0]!.r).toBeCloseTo(-1);
+  });
+  it("gap through SL fills at the open (worse than -1R)", () => {
+    const cs = [bar(0, 100, 100, 100, 100), bar(1, 100, 100, 100, 100), bar(2, 98, 98, 97, 97)];
+    const { trades } = runBacktest(cs, buyAt(0, 1, 2), {}, noCost);
+    expect(trades[0]!.exitPrice).toBe(98);
+    expect(trades[0]!.r).toBeCloseTo(-2);
+  });
+  it("spread and commission reduce R", () => {
+    const costs: CostSettings = { useBarSpread: false, fixedSpread: 0.1, commission: 0.1, slippage: 0 };
+    const cs = [bar(0, 100, 100, 100, 100), bar(1, 100, 100, 100, 100), bar(2, 100, 103, 100, 103)];
+    const { trades } = runBacktest(cs, buyAt(0, 1, 2), {}, costs);
+    // entry at ask 100.1, sl 99.1, tp 102.1; exit 102.1 -> +2 raw, minus 0.1 commission = 1.9R
+    expect(trades[0]!.entryPrice).toBeCloseTo(100.1);
+    expect(trades[0]!.r).toBeCloseTo(1.9);
+  });
+  it("buy stop fills only when price trades through it", () => {
+    const bot = defineBot({ id: "s", name: "s", description: "", inputs: {},
+      onBar(ctx) { if (ctx.index === 0) ctx.buy({ type: "stop", price: 102, slDistance: 1, tpR: 1 }); } });
+    const cs = [bar(0, 100, 100, 100, 100), bar(1, 100, 101, 99.5, 100), bar(2, 101, 102.5, 101.5, 102), bar(3, 102, 104, 102, 103)];
+    const { trades } = runBacktest(cs, bot, {}, noCost);
+    expect(trades[0]!.entryPrice).toBe(102);
+    expect(trades[0]!.entryTime).toBe(cs[2]!.time);
+    expect(trades[0]!.exitReason).toBe("tp");
+  });
+  it("open position is closed at the end", () => {
+    const cs = [bar(0, 100, 100, 100, 100), bar(1, 100, 100.5, 99.5, 100.2)];
+    const { trades } = runBacktest(cs, buyAt(0, 1, 5), {}, noCost);
+    expect(trades[0]!.exitReason).toBe("end");
+    expect(trades[0]!.r).toBeCloseTo(0.2);
+  });
+});
+
+describe("metrics", () => {
+  const t = (r: number, year: number) => ({ id: 0, side: "long" as const, entryTime: Date.UTC(year, 0, 2) / 1000, entryPrice: 0, exitTime: 0, exitPrice: 0, sl: 0, tp: null, exitReason: "tp" as const, r, pnl: r, bars: 2 });
+  it("computes the core numbers", () => {
+    const m = computeMetrics([t(2, 2024), t(-1, 2024), t(-1, 2025), t(-1, 2025), t(3, 2025)], 3600);
+    expect(m.trades).toBe(5);
+    expect(m.netR).toBe(2);
+    expect(m.winRate).toBeCloseTo(0.4);
+    expect(m.profitFactor).toBeCloseTo(5 / 3);
+    expect(m.maxDrawdownR).toBe(3);
+    expect(m.worstLosingStreak).toBe(3);
+    expect(m.netRWithoutTop10).toBe(0); // fewer than 10 trades: all removed
+    expect(m.avgHoldHours).toBe(2);
+    expect(m.byYear.map((y) => y.year)).toEqual([2024, 2025]);
+  });
+});
+
+describe("aggregate", () => {
+  it("builds M5 from M1", () => {
+    const base = 1_700_000_100; // multiple of 300
+    const m1: Candle[] = [0, 1, 2, 3, 4, 5].map((i) => ({ time: base + i * 60, open: i, high: i + 1, low: i - 1, close: i + 0.5, spread: 0.2 }));
+    const m5 = aggregate(m1, "M5");
+    expect(m5).toHaveLength(2);
+    expect(m5[0]).toMatchObject({ open: 0, high: 5, low: -1, close: 4.5 });
+  });
+});

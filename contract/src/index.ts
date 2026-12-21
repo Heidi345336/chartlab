@@ -1,0 +1,217 @@
+// Shared contract between engine, bots, server and web. Types only (plus the tiny defineBot helper).
+
+export type Timeframe = "M1" | "M5" | "M15" | "M30" | "H1" | "H4" | "D1";
+export const TIMEFRAMES: readonly Timeframe[] = ["M1", "M5", "M15", "M30", "H1", "H4", "D1"];
+export const TIMEFRAME_SECONDS: Record<Timeframe, number> = {
+  M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400, D1: 86400,
+};
+
+/** One bar. time = bar open, unix seconds UTC. spread in price units. */
+export interface Candle {
+  time: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  spread: number;
+}
+
+// ---------- Indicators ----------
+export type IndicatorKind = "EMA" | "SMA" | "ATR" | "RSI" | "BB";
+export interface IndicatorSpec {
+  id: string;
+  kind: IndicatorKind;
+  period: number;
+  /** Bollinger width in standard deviations (BB only). */
+  mult?: number;
+  color?: string;
+}
+/** Lines of an indicator; values aligned with candles, null while warming up. */
+export interface IndicatorResult {
+  id: string;
+  kind: IndicatorKind;
+  pane: "overlay" | "separate";
+  lines: { name: string; values: (number | null)[] }[];
+}
+
+// ---------- Bot API ----------
+export type Side = "long" | "short";
+export type OrderType = "market" | "stop" | "limit";
+
+export interface OrderRequest {
+  type?: OrderType;
+  /** Entry price for stop/limit orders. */
+  price?: number;
+  /** Absolute stop-loss price, or slDistance in price units. One is required. */
+  sl?: number;
+  slDistance?: number;
+  /** Absolute take-profit price, or a multiple of the risk (R). */
+  tp?: number;
+  tpR?: number;
+  /** Pending orders expire after this many bars (default: never). */
+  expiryBars?: number;
+  tag?: string;
+}
+
+export interface Position {
+  side: Side;
+  entryTime: number;
+  entryPrice: number;
+  sl: number;
+  tp: number | null;
+  tag?: string;
+}
+
+export interface BotContext<I extends Record<string, number>> {
+  inputs: I;
+  /** Index of the current (just closed) bar. */
+  index: number;
+  candles: readonly Candle[];
+  bar: Candle;
+  position: Position | null;
+  pendingOrders: number;
+  /** Indicator values at the current bar (cached per period). */
+  ema(period: number, back?: number): number | null;
+  sma(period: number, back?: number): number | null;
+  atr(period: number, back?: number): number | null;
+  rsi(period: number, back?: number): number | null;
+  /** True when series a crossed above b on this bar. */
+  crossOver(a: (back: number) => number | null, b: (back: number) => number | null): boolean;
+  crossUnder(a: (back: number) => number | null, b: (back: number) => number | null): boolean;
+  buy(order: OrderRequest): void;
+  sell(order: OrderRequest): void;
+  close(): void;
+  cancelPending(): void;
+}
+
+export interface BotDefinition<I extends Record<string, number> = Record<string, number>> {
+  id: string;
+  name: string;
+  description: string;
+  inputs: I;
+  /** Called once per closed bar. Orders placed here fill from the next bar on. */
+  onBar(ctx: BotContext<I>): void;
+}
+
+export function defineBot<I extends Record<string, number>>(def: BotDefinition<I>): BotDefinition<I> {
+  return def;
+}
+
+// ---------- Backtest ----------
+export interface CostSettings {
+  /** Use each bar's recorded spread when true; otherwise fixedSpread. */
+  useBarSpread: boolean;
+  fixedSpread: number;
+  /** Commission per trade, in price units (round trip). */
+  commission: number;
+  /** Extra slippage on market and stop fills, price units. */
+  slippage: number;
+}
+
+export interface BacktestRequest {
+  symbol: string;
+  timeframe: Timeframe;
+  botId: string;
+  inputs: Record<string, number>;
+  from?: number;
+  to?: number;
+  costs: CostSettings;
+}
+
+export type ExitReason = "sl" | "tp" | "close" | "end";
+
+export interface Trade {
+  id: number;
+  side: Side;
+  entryTime: number;
+  entryPrice: number;
+  exitTime: number;
+  exitPrice: number;
+  sl: number;
+  tp: number | null;
+  exitReason: ExitReason;
+  /** Result in R (risk = entry-to-SL distance), after costs. */
+  r: number;
+  /** Price-unit P&L per 1 unit, after costs. */
+  pnl: number;
+  bars: number;
+  tag?: string;
+}
+
+export interface YearStats {
+  year: number;
+  trades: number;
+  winRate: number;
+  netR: number;
+}
+
+export interface Metrics {
+  trades: number;
+  winRate: number;
+  netR: number;
+  profitFactor: number | null;
+  maxDrawdownR: number;
+  worstLosingStreak: number;
+  avgR: number;
+  avgHoldBars: number;
+  avgHoldHours: number;
+  netRWithoutTop10: number;
+  byYear: YearStats[];
+}
+
+export interface BacktestResult {
+  id: string;
+  createdAt: number;
+  request: BacktestRequest;
+  botName: string;
+  bars: number;
+  trades: Trade[];
+  metrics: Metrics;
+  /** Cumulative R after each trade. */
+  equityR: number[];
+}
+
+// ---------- API ----------
+export interface SymbolInfo {
+  symbol: string;
+  firstTime: number;
+  lastTime: number;
+  bars: number;
+}
+
+export interface CandlesResponse {
+  symbol: string;
+  timeframe: Timeframe;
+  candles: Candle[];
+  /** True if older bars exist before the first returned one. */
+  hasMore: boolean;
+}
+
+export interface IndicatorsRequest {
+  symbol: string;
+  timeframe: Timeframe;
+  to?: number;
+  limit: number;
+  specs: IndicatorSpec[];
+}
+
+export interface BotInfo {
+  id: string;
+  name: string;
+  description: string;
+  inputs: Record<string, number>;
+}
+
+export interface RunSummary {
+  id: string;
+  createdAt: number;
+  botName: string;
+  symbol: string;
+  timeframe: Timeframe;
+  trades: number;
+  netR: number;
+}
+
+export interface ApiError {
+  error: string;
+}
