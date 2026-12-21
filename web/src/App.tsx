@@ -204,8 +204,6 @@ export function App() {
           <svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 8-9" /></svg>Indicators
         </button>
         <span className="spacer" />
-        <button className={wide ? "on" : ""} title="Widescreen: hide the side panels (W)" onClick={() => setWide((w) => !w)}>{wide ? "Exit widescreen" : "Widescreen"}</button>
-        <button title="Full screen (F)" onClick={toggleFull}>⛶</button>
         <button className="about-btn" onClick={() => setShowAbout(true)}>About</button>
         <button onClick={() => setShowImport(true)}>Import data</button>
       </header>
@@ -227,6 +225,12 @@ export function App() {
                 onCreateDrawing={(d) => { setDrawings((ds) => [...ds, d]); setTool("cursor"); setSelDrawing(d.id); setSelectedSpec(null); }}
                 onChangeDrawing={(d) => setDrawings((ds) => ds.map((x) => (x.id === d.id ? d : x)))} trades={rp.active ? rp.trades : result && result.request.symbol === symbol && result.request.timeframe === tf ? result.trades : []}
                 selectedTrade={selected} onNeedOlder={loadOlder} focus={focus} />}
+          {symbols.length > 0 && <div className="chart-corner">
+            <button className={wide ? "on" : ""} title={wide ? "Show the side panels (W)" : "Widescreen: hide the side panels (W)"} onClick={() => setWide((w) => !w)}>
+              <svg viewBox="0 0 24 24">{wide ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}</svg>
+            </button>
+            <button title="Full screen (F)" onClick={toggleFull}><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M7 9h4M7 9v3M17 15h-4M17 15v-3" /></svg></button>
+          </div>}
           {rp.active && <ReplayBar r={replay} time={candles[rp.cut]?.time} />}
         </section>
         <aside className="side">

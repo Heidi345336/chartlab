@@ -64,7 +64,7 @@ th, td { padding: 3px 8px; border-bottom: 1px solid #1c1f26; white-space: nowrap
 .autofit { position: absolute; right: 70px; bottom: 34px; z-index: 5; padding: 2px 8px; font-size: 11px; opacity: .8; }
 .credit { color: #5d6370; font-size: 11px; text-decoration: none; }
 .credit:hover { color: #9aa0ac; }
-.brand-logo { position: absolute; left: 12px; top: 10px; z-index: 5; opacity: .85; line-height: 0; }
+.brand-logo { position: absolute; left: 80px; top: 10px; z-index: 5; opacity: .85; line-height: 0; }
 .brand-logo:hover { opacity: 1; }
 .brand-logo img { height: 18px; width: auto; }
 .about-btn { background: transparent; border-color: transparent; color: #7d8390; }
@@ -195,3 +195,7 @@ button.danger:hover { border-color: #ef5350; }
 .rp-trades { display: flex; gap: 10px; margin-top: 4px; font-size: 11px; font-variant-numeric: tabular-nums; }
 .rp-help { color: #6c7280; font-size: 10.5px; margin-top: 3px; }
 .order-hit { cursor: ns-resize; }
+.chart-corner { position: absolute; left: 8px; top: 8px; z-index: 7; display: flex; gap: 4px; }
+.chart-corner button { width: 28px; height: 26px; padding: 3px; background: rgba(18,21,27,.85); border: 1px solid #2f3440; border-radius: 5px; }
+.chart-corner button.on { border-color: #2962ff; }
+.chart-corner svg { width: 18px; height: 18px; fill: none; stroke: #c9ccd3; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
