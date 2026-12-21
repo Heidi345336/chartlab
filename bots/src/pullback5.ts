@@ -30,7 +30,7 @@ export const pullback5 = defineBot({
   id: "pullback-5m",
   name: "1H trend, 5m pullback",
   description: "Your 1H EMA20/50 trend + 5m pullback: 1H candle touches the 1H EMA20 (armClose 1 = must close back past it), the 5m EMA20 crosses the 50 in the trend direction (moveType 0 = 5m break of structure instead), limit order at the 5m EMA50, stop beyond 5m structure (not tighter than 1 ATR), 10R (tpLevel 1 = target last week's open/close when it's 1.5R+ away). First trade of the week only. Every setup step is listed in Setups and marked on the chart. Run on M5.",
-  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 1, moveType: 1, armClose: 0, tpLevel: 0, minLevelR: 1.5 },
+  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 1, moveType: 1, entryEma: 50, armClose: 0, tpLevel: 0, minLevelR: 1.5 },
   onBar(ctx) {
     const p = ctx.inputs, cs = ctx.candles, i = ctx.index, bar = ctx.bar;
     const sec = chartSeconds(cs, i);
@@ -112,7 +112,7 @@ export const pullback5 = defineBot({
     // phase 2: limit at the 5m EMA50, stop beyond structure.
     if (i - st.placedAt > p.orderBars) { reset("Limit not filled in time - setup dropped"); return; }
     if (!Number.isNaN(st.stop) && (d === 1 ? bar.close < st.stop : bar.close > st.stop)) { reset(`Closed past the stop ${f2(st.stop)} before filling - dropped`); return; }
-    const price = e50;
+    const price = p.entryEma === p.fast ? e20 : e50;
     // Both EMAs must point the trade's way whenever the order is live (1H is checked on every 1H close above).
     if (d === 1 ? e20 <= e50 : e20 >= e50) { if (ctx.pendingOrders) ctx.cancelPending(); return; }
     if (d === 1 ? price >= bar.close : price <= bar.close) return; // price already through the EMA: wait
