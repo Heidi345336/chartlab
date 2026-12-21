@@ -8,6 +8,17 @@ export function DatePicker({ value, onChange, placeholder = "Pick a date" }: { v
   const [view, setView] = useState(() => ({ y: (sel ?? today).getUTCFullYear(), m: (sel ?? today).getUTCMonth() }));
   const [yearMode, setYearMode] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  // Fixed position, clamped to the window, so no panel edge can cut the calendar off.
+  const place = () => {
+    const r = box.current?.getBoundingClientRect();
+    if (!r) return;
+    const W = 268, H = 330, m = 8;
+    const left = Math.max(m, Math.min(r.left, window.innerWidth - W - m));
+    const below = r.bottom + 6, above = r.top - H - 6;
+    const top = below + H <= window.innerHeight - m ? below : Math.max(m, above);
+    setPos({ left, top });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -39,12 +50,12 @@ export function DatePicker({ value, onChange, placeholder = "Pick a date" }: { v
 
   return (
     <div className="dp" ref={box}>
-      <button type="button" className={`dp-input ${value ? "" : "dp-empty"}`} onClick={() => { if (sel) setView({ y: sel.getUTCFullYear(), m: sel.getUTCMonth() }); setYearMode(false); setOpen(!open); }}>
+      <button type="button" className={`dp-input ${value ? "" : "dp-empty"}`} onClick={() => { if (sel) setView({ y: sel.getUTCFullYear(), m: sel.getUTCMonth() }); setYearMode(false); if (!open) place(); setOpen(!open); }}>
         <span>{value ? sel!.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : placeholder}</span>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
       </button>
       {open && (
-        <div className="dp-pop">
+        <div className="dp-pop" style={pos ? { position: "fixed", left: pos.left, top: pos.top, right: "auto", bottom: "auto" } : undefined}>
           <div className="dp-head">
             <button type="button" className="dp-nav" title={yearMode ? "Previous years" : "Previous month"} onClick={() => (yearMode ? setView((v) => ({ ...v, y: v.y - 12 })) : shift(-1))}>‹</button>
             <button type="button" className="dp-title" onClick={() => setYearMode(!yearMode)} title="Choose a year">{yearMode ? `${view.y - 6} – ${view.y + 5}` : `${monthName} ${view.y}`}</button>
