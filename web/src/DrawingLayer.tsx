@@ -25,7 +25,7 @@ export interface OrderLine { id: string; price: number; color: string; label: st
 
 type Drag =
   | { kind: "body"; id: string; startX: number; startY: number; orig: Drawing }
-  | { kind: "handle"; id: string; end: "a" | "b" | "sl" | "tp" | "w"; orig: Drawing }
+  | { kind: "handle"; id: string; end: "a" | "b" | "sl" | "tp" | "w" | "new"; orig: Drawing; sx?: number; sy?: number }
   | { kind: "order"; id: string };
 
 /**
@@ -89,7 +89,20 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
     const { x, y } = local(e);
     downAt.current = { x, y };
     svg.current?.setPointerCapture(e.pointerId);
-    if (tool === "hline" || tool === "replay" || tool === "long" || tool === "short") return;
+    if (tool === "long" || tool === "short") {
+      const entry = pointAt(x, y);
+      let idx = candles.findIndex((c) => c.time >= entry.time); if (idx < 0) idx = candles.length - 1;
+      const from = Math.max(0, idx - 14); let sum = 0;
+      for (let i = from; i <= idx; i++) sum += candles[i]!.high - candles[i]!.low;
+      const risk = (sum / (idx - from + 1)) * 1.5 || entry.price * 0.002;
+      const sg = tool === "long" ? 1 : -1;
+      const pos: Drawing = { id: newId(), color: DRAW_COLOR, width: 2, style: "solid", type: "position", side: tool, entry, sl: entry.price - sg * risk, tp: entry.price + sg * risk * 2, end: entry.time + 30 * barSeconds };
+      onCreate(pos);
+      downAt.current = null;
+      drag.current = { kind: "handle", id: pos.id, end: "new", orig: pos, sx: x, sy: y };
+      return;
+    }
+    if (tool === "hline" || tool === "replay") return;
     if (!pending) setPending(pointAt(x, y));
   };
   const createUp = (e: React.PointerEvent) => {
@@ -146,6 +159,13 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
       if (g.end === "sl") onChange({ ...o, sl: p });
       else if (g.end === "tp") onChange({ ...o, tp: p });
       else if (g.end === "w") { const t = xToTime(x); if (t > o.entry.time) onChange({ ...o, end: t }); }
+      else if (g.end === "new") {
+        if (Math.hypot(x - (g.sx ?? x), y - (g.sy ?? y)) < 6) return;
+        const sg = o.side === "long" ? 1 : -1;
+        const risk = Math.max(Math.abs(o.entry.price - yToPrice(y)), 1e-9);
+        const t = xToTime(x);
+        onChange({ ...o, sl: o.entry.price - sg * risk, tp: o.entry.price + sg * risk * 2, end: t > o.entry.time + 2 * barSeconds ? t : o.entry.time + 30 * barSeconds });
+      }
       return;
     }
     if (g.kind === "handle" && o.type === "trend") onChange({ ...o, [g.end]: pointAt(x, y) });
@@ -173,7 +193,7 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
   const prec = (p: number) => p.toFixed(p < 20 ? 5 : p < 500 ? 3 : 2);
 
   /** Long/short position: green target zone, red stop zone, R:R and what happened next on the chart. */
-  const PositionBox = ({ d, sel }: { d: Drawing & { type: "position" }; sel: boolean }) => {
+  const positionBox = (d: Drawing & { type: "position" }, sel: boolean) => {
     const x1 = timeToX(d.entry.time), x2 = timeToX(d.end), ye = priceToY(d.entry.price), ys = priceToY(d.sl), yt = priceToY(d.tp);
     const risk = Math.abs(d.entry.price - d.sl), reward = Math.abs(d.tp - d.entry.price);
     const rr = risk > 0 ? reward / risk : 0;
@@ -223,7 +243,7 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
       {drawings.map((d) => {
         const sel = d.id === selectedId;
         const dash = dashArray(d.style, d.width);
-        if (d.type === "position") return <PositionBox key={d.id} d={d} sel={sel} />;
+        if (d.type === "position") return <g key={d.id}>{positionBox(d, sel)}</g>;
         if (d.type === "hline") {
           const y = priceToY(d.price);
           return (
