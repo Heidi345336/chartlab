@@ -3,12 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "vite", "build": "tsc -p . && vite build" },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p . && vite build",
+    "build:static": "tsc -p . && vite build --mode static"
+  },
   "dependencies": {
     "@chartlab/contract": "*",
     "lightweight-charts": "^5.0.0",
     "react": "^18.3.0",
-    "react-dom": "^18.3.0"
+    "react-dom": "^18.3.0",
+    "@chartlab/engine": "*",
+    "@chartlab/bots": "*"
   },
   "devDependencies": {
     "@types/react": "^18.3.0",

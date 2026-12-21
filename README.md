@@ -41,3 +41,6 @@ export const myBot = defineBot({
 | `web/` | React + Vite user interface |
 
 Licence: MIT.
+
+## Hosted version (chartlabs.pages.dev)
+The hosted site is the same app built to run entirely in the browser: data you import and runs you save stay in your own browser (IndexedDB), and backtests run in a Web Worker. Build it with `npm run build:site`; deploy with `npm run deploy` (first time: `npx wrangler login`). Sample data for the site goes in `web/public/sample/` (`npm run export:sample -w server -- XAUUSD M15`).

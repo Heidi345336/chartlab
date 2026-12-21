@@ -1,8 +1,7 @@
 // Business logic for market data: timeframes, windows, indicators, imports.
 import { TIMEFRAMES, TIMEFRAME_SECONDS, type Candle, type CandlesResponse, type IndicatorResult, type IndicatorSpec, type SymbolInfo, type Timeframe } from "@chartlab/contract";
-import { aggregate, computeIndicator } from "@chartlab/engine";
+import { aggregate, computeIndicator, endIndex, mergeCandles, parseCandleCsv } from "@chartlab/engine";
 import { getBaseTimeframe, listSymbols, readCandles, writeCandles } from "../data/candleStore.js";
-import { parseCandleCsv } from "./csvParser.js";
 
 export class UserError extends Error {}
 
@@ -26,14 +25,6 @@ export function series(symbol: string, tf: Timeframe): Candle[] {
   const out = tf === base ? raw : aggregate(raw, tf);
   cache.set(key, out);
   return out;
-}
-
-/** Index just after the last bar with time <= to (binary search). */
-function endIndex(all: readonly Candle[], to?: number): number {
-  if (to === undefined) return all.length;
-  let lo = 0, hi = all.length;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (all[mid]!.time <= to) lo = mid + 1; else hi = mid; }
-  return lo;
 }
 
 export function candles(symbol: string, tf: Timeframe, limit: number, to?: number): CandlesResponse {
@@ -68,10 +59,3 @@ export function importCsv(symbol: string, baseTimeframe: Timeframe, text: string
   return { symbol, bars: merged.length, firstTime: merged[0]!.time, lastTime: merged[merged.length - 1]!.time };
 }
 
-/** New candles win over old ones at the same time. */
-export function mergeCandles(a: readonly Candle[], b: readonly Candle[]): Candle[] {
-  const map = new Map<number, Candle>();
-  for (const c of a) map.set(c.time, c);
-  for (const c of b) map.set(c.time, c);
-  return [...map.values()].sort((x, y) => x.time - y.time);
-}

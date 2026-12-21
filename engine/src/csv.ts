@@ -54,3 +54,19 @@ function parseTime(s: string): number | null {
   if (!m) return null;
   return Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0)) / 1000;
 }
+
+/** Merges two candle lists; b wins on equal times. Result sorted by time. */
+export function mergeCandles(a: readonly Candle[], b: readonly Candle[]): Candle[] {
+  const map = new Map<number, Candle>();
+  for (const c of a) map.set(c.time, c);
+  for (const c of b) map.set(c.time, c);
+  return [...map.values()].sort((x, y) => x.time - y.time);
+}
+
+/** Index just after the last candle with time <= to (binary search). */
+export function endIndex(all: readonly Candle[], to?: number): number {
+  if (to === undefined) return all.length;
+  let lo = 0, hi = all.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (all[mid]!.time <= to) lo = mid + 1; else hi = mid; }
+  return lo;
+}
