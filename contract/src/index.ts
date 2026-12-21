@@ -114,6 +114,8 @@ export interface BacktestRequest {
   symbol: string;
   timeframe: Timeframe;
   botId: string;
+  /** Code of a user's own bot (when botId is not a built-in bot). */
+  code?: string;
   inputs: Record<string, number>;
   from?: number;
   to?: number;

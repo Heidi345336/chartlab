@@ -5,3 +5,4 @@ export * from "./backtest.js";
 export * from "./csv.js";
 export * from "./news.js";
 export * from "./manual.js";
+export * from "./userBot.js";

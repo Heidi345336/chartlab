@@ -136,3 +136,17 @@ describe("manual replay trading", () => {
     expect(closeManual(p, 1, c(60, 99, 99, 99, 99.5), 1, costs).r).toBeCloseTo(0.5);
   });
 });
+
+import { compileBot, BOT_TEMPLATE } from "../src/userBot.js";
+describe("user bots", () => {
+  it("compiles the TypeScript template", () => {
+    const b = compileBot(BOT_TEMPLATE, "u1");
+    expect(b.name).toBe("My RSI bot");
+    expect(b.inputs.rsiPeriod).toBe(14);
+    expect(typeof b.onBar).toBe("function");
+  });
+  it("explains bad code", () => {
+    expect(() => compileBot("defineBot({ name: 'x' })", "u2")).toThrow(/onBar/);
+    expect(() => compileBot("this is not code (", "u3")).toThrow(/syntax/);
+  });
+});

@@ -203,3 +203,11 @@ button.danger:hover { border-color: #ef5350; }
 .side.collapsed { width: 28px; overflow: hidden; }
 .side-toggle { position: absolute; top: 6px; right: 6px; z-index: 2; width: 22px; height: 22px; padding: 0; font-size: 14px; line-height: 1; }
 .side.collapsed .side-toggle { right: 3px; }
+/* ---- bot editor ---- */
+.bot-actions { display: flex; gap: 6px; margin: 6px 0; }
+.bot-actions button { font-size: 12px; padding: 4px 10px; }
+.modal.bot-editor { width: min(860px, 94vw); }
+.bot-editor textarea { width: 100%; height: 56vh; font: 12.5px/1.5 Consolas, "Cascadia Mono", monospace; background: #0b0d11; color: #e6eef6;
+  border: 1px solid #2f3440; border-radius: 6px; padding: 10px; resize: vertical; tab-size: 2; white-space: pre; }
+.bot-msg { margin: 6px 0; font-size: 12px; }
+.bot-editor .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }

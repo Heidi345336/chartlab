@@ -1,6 +1,6 @@
 // In-browser implementation of the API, used by the hosted site. Same behaviour as the local server.
 import { TIMEFRAMES, TIMEFRAME_SECONDS, type NewsEvent, type BacktestResult, type Candle, type Timeframe } from "@chartlab/contract";
-import { aggregate, computeIndicator, endIndex, mergeCandles, newsFor, parseCandleCsv } from "@chartlab/engine";
+import { aggregate, computeIndicator, endIndex, mergeCandles, newsFor, parseCandleCsv , compileBot } from "@chartlab/engine";
 import { bots } from "@chartlab/bots";
 import type { Api, SymbolEntry } from "../apiTypes.js";
 import { allRuns, allSymbols, getRun, getSymbol, putRun, putSymbol } from "./db.js";
@@ -137,14 +137,14 @@ export const browserApi: Api = {
   },
 
   async runBacktest(req) {
-    const bot = bots.find((b) => b.id === req.botId);
+    const bot = bots.find((b) => b.id === req.botId) ?? (req.code ? compileBot(req.code, req.botId) : undefined);
     if (!bot) throw new Error(`Unknown bot: ${req.botId}`);
     const rs = await remote(req.symbol);
     const data = rs ? await remoteRange(rs, req.timeframe, req.from, req.to)
       : (await series(req.symbol, req.timeframe)).filter((c) => (req.from === undefined || c.time >= req.from) && (req.to === undefined || c.time <= req.to));
     if (data.length < 2) throw new Error("Not enough bars in that date range.");
     const inputs = { ...bot.inputs, ...req.inputs };
-    const out = await runInWorker({ data: pack(data), botId: bot.id, inputs, costs: req.costs, barSeconds: TIMEFRAME_SECONDS[req.timeframe] });
+    const out = await runInWorker({ data: pack(data), botId: bot.id, ...(req.code ? { code: req.code } : {}), inputs, costs: req.costs, barSeconds: TIMEFRAME_SECONDS[req.timeframe] });
     if (!out.ok) throw new Error(out.error);
     const result: BacktestResult = {
       id: crypto.randomUUID(), createdAt: Date.now(), request: { ...req, inputs }, botName: bot.name, bars: data.length,

@@ -14,7 +14,7 @@ const indicatorsBody = z.object({
   specs: z.array(z.object({ id: z.string(), kind: z.enum(["EMA", "SMA", "ATR", "RSI", "BB"]), period: z.number().int().min(1).max(1000), mult: z.number().positive().optional(), color: z.string().optional() })).max(20),
 });
 const backtestBody = z.object({
-  symbol, timeframe: tf, botId: z.string(), inputs: z.record(z.number()),
+  symbol, timeframe: tf, botId: z.string(), code: z.string().max(200_000).optional(), inputs: z.record(z.number()),
   from: z.number().optional(), to: z.number().optional(),
   costs: z.object({ useBarSpread: z.boolean(), fixedSpread: z.number().min(0), commission: z.number().min(0), slippage: z.number().min(0) }),
 });
