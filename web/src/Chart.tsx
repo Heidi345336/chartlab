@@ -261,7 +261,7 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
 
   return (
     <>
-      <div ref={box} className={`chart ${tool !== "cursor" ? "drawing" : ""}`} />
+      <div ref={box} className={`chart ${tool !== "cursor" ? "drawing" : ""}`} onPointerDown={() => { if (selectedDrawing) onSelectDrawing(null); }} />
       <div ref={newsLayer} className="news-layer" />
       <DrawingLayer chart={ready?.chart ?? null} series={ready?.series ?? null} candles={candles} barSeconds={barSeconds} tool={tool}
         drawings={drawings} selectedId={selectedDrawing} onSelect={onSelectDrawing} onCreate={onCreateDrawing} onChange={onChangeDrawing} orderLines={orderLines} onOrderLine={onOrderLine} {...(onReplayPick ? { onReplayPick } : {})} />

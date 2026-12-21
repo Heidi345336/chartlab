@@ -25,7 +25,7 @@ export interface OrderLine { id: string; price: number; color: string; label: st
 
 type Drag =
   | { kind: "body"; id: string; startX: number; startY: number; orig: Drawing }
-  | { kind: "handle"; id: string; end: "a" | "b" | "sl" | "tp" | "w" | "new"; orig: Drawing; sx?: number; sy?: number }
+  | { kind: "handle"; id: string; end: "a" | "b" | "sl" | "tp" | "w" | "new" | "entry"; orig: Drawing; sx?: number; sy?: number }
   | { kind: "order"; id: string };
 
 /**
@@ -37,6 +37,8 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [pending, setPending] = useState<Point | null>(null);
   const [hover, setHover] = useState<Point | null>(null);
+  const moveRef = useRef<(x: number, y: number) => void>(() => {});
+  const [hoverId, setHoverId] = useState<string | null>(null);
   const drag = useRef<Drag | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const downAt = useRef<{ x: number; y: number } | null>(null);
@@ -90,16 +92,17 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
     downAt.current = { x, y };
     svg.current?.setPointerCapture(e.pointerId);
     if (tool === "long" || tool === "short") {
-      const entry = pointAt(x, y);
+      const entry = { ...pointAt(x, y) }; entry.price = snap(entry.price);
       let idx = candles.findIndex((c) => c.time >= entry.time); if (idx < 0) idx = candles.length - 1;
       const from = Math.max(0, idx - 14); let sum = 0;
       for (let i = from; i <= idx; i++) sum += candles[i]!.high - candles[i]!.low;
       const risk = (sum / (idx - from + 1)) * 1.5 || entry.price * 0.002;
       const sg = tool === "long" ? 1 : -1;
-      const pos: Drawing = { id: newId(), color: DRAW_COLOR, width: 2, style: "solid", type: "position", side: tool, entry, sl: entry.price - sg * risk, tp: entry.price + sg * risk * 2, end: entry.time + 30 * barSeconds };
+      const pos: Drawing = { id: newId(), color: DRAW_COLOR, width: 2, style: "solid", type: "position", side: tool, entry, sl: snap(entry.price - sg * risk), tp: snap(entry.price + sg * risk * 2), end: entry.time + 30 * barSeconds };
       onCreate(pos);
       downAt.current = null;
       drag.current = { kind: "handle", id: pos.id, end: "new", orig: pos, sx: x, sy: y };
+      beginDrag();
       return;
     }
     if (tool === "hline" || tool === "replay") return;
@@ -140,31 +143,36 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
     onSelect(dr.id);
     const { x, y } = local(e);
     drag.current = { kind: "body", id: dr.id, startX: x, startY: y, orig: dr };
-    svg.current?.setPointerCapture(e.pointerId);
+    beginDrag();
   };
-  const startHandle = (e: React.PointerEvent, dr: Drawing, end: "a" | "b" | "sl" | "tp" | "w") => {
+  const startHandle = (e: React.PointerEvent, dr: Drawing, end: "a" | "b" | "sl" | "tp" | "w" | "entry") => {
     e.stopPropagation();
     drag.current = { kind: "handle", id: dr.id, end, orig: dr };
-    svg.current?.setPointerCapture(e.pointerId);
+    beginDrag();
   };
   const onMove = (e: React.PointerEvent) => {
     const { x, y } = local(e);
+    if (drag.current) return; // the window listener drives drags
+    onMoveXY(x, y);
+  };
+  const onMoveXY = (x: number, y: number) => {
     if ((tool === "trend" && pending) || tool === "replay") setHover(pointAt(x, y));
     const g = drag.current;
     if (!g) return;
     if (g.kind === "order") { onOrderLine?.(g.id, yToPrice(y)); return; }
     const o = g.orig;
     if (g.kind === "handle" && o.type === "position") {
-      const p = yToPrice(y);
+      const p = snap(yToPrice(y));
+      if (g.end === "entry") { onChange({ ...o, entry: { ...o.entry, price: p } }); return; }
       if (g.end === "sl") onChange({ ...o, sl: p });
       else if (g.end === "tp") onChange({ ...o, tp: p });
       else if (g.end === "w") { const t = xToTime(x); if (t > o.entry.time) onChange({ ...o, end: t }); }
       else if (g.end === "new") {
         if (Math.hypot(x - (g.sx ?? x), y - (g.sy ?? y)) < 6) return;
         const sg = o.side === "long" ? 1 : -1;
-        const risk = Math.max(Math.abs(o.entry.price - yToPrice(y)), 1e-9);
+        const risk = Math.max(Math.abs(o.entry.price - snap(yToPrice(y))), 1e-9);
         const t = xToTime(x);
-        onChange({ ...o, sl: o.entry.price - sg * risk, tp: o.entry.price + sg * risk * 2, end: t > o.entry.time + 2 * barSeconds ? t : o.entry.time + 30 * barSeconds });
+        onChange({ ...o, sl: snap(o.entry.price - sg * risk), tp: snap(o.entry.price + sg * risk * 2), end: t > o.entry.time + 2 * barSeconds ? t : o.entry.time + 30 * barSeconds });
       }
       return;
     }
@@ -176,7 +184,7 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
       else if (o.type === "position") {
         const dp = yToPrice(priceToY(o.entry.price) + dy) - o.entry.price;
         const t = xToTime(timeToX(o.entry.time) + dx);
-        onChange({ ...o, entry: { time: t, price: o.entry.price + dp }, sl: o.sl + dp, tp: o.tp + dp, end: o.end + (t - o.entry.time) });
+        onChange({ ...o, entry: { time: t, price: snap(o.entry.price + dp) }, sl: snap(o.sl + dp), tp: snap(o.tp + dp), end: o.end + (t - o.entry.time) });
       }
       else {
         const mv = (p: Point): Point => ({ time: xToTime(timeToX(p.time) + dx), price: yToPrice(priceToY(p.price) + dy) });
@@ -184,53 +192,82 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
       }
     }
   };
+  // While a drawing is held, follow the mouse on the whole window (one update per frame), so the grab never drops.
+  moveRef.current = (x, y) => onMoveXY(x, y);
+  function beginDrag() {
+    let raf = 0, lx = 0, ly = 0;
+    const mv = (ev: PointerEvent) => {
+      const r = svg.current?.getBoundingClientRect(); if (!r) return;
+      lx = ev.clientX - r.left; ly = ev.clientY - r.top;
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; moveRef.current(lx, ly); });
+    };
+    const up = () => { if (raf) cancelAnimationFrame(raf); drag.current = null; window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); document.body.classList.remove("dragging-drawing"); };
+    window.addEventListener("pointermove", mv);
+    window.addEventListener("pointerup", up);
+    document.body.classList.add("dragging-drawing");
+  }
   const onUp = (e: React.PointerEvent) => {
     if (drag.current) { drag.current = null; return; }
     if (tool !== "cursor") createUp(e);
   };
 
   const creating = tool !== "cursor";
+  function snap(p: number) { const t = p < 20 ? 1e-5 : p < 500 ? 1e-3 : 1e-2; return Math.round(p / t) * t; }
   const prec = (p: number) => p.toFixed(p < 20 ? 5 : p < 500 ? 3 : 2);
 
   /** Long/short position: green target zone, red stop zone, R:R and what happened next on the chart. */
+  /** Long/short position like TradingView: whole edges are grab targets, labels only when hovered or selected. */
   const positionBox = (d: Drawing & { type: "position" }, sel: boolean) => {
     const x1 = timeToX(d.entry.time), x2 = timeToX(d.end), ye = priceToY(d.entry.price), ys = priceToY(d.sl), yt = priceToY(d.tp);
+    const w = Math.max(6, x2 - x1);
+    const long = d.side === "long";
     const risk = Math.abs(d.entry.price - d.sl), reward = Math.abs(d.tp - d.entry.price);
     const rr = risk > 0 ? reward / risk : 0;
-    // Outcome: first bar after entry (up to the right edge) that touches the stop or the target. Stop wins a tie.
-    let outcome: string | null = null, endX = x2;
-    const long = d.side === "long";
+    let outcome: "tp" | "sl" | null = null, hitX = x2;
     for (const c of candles) {
       if (c.time <= d.entry.time || c.time > d.end) continue;
-      const hitSl = long ? c.low <= d.sl : c.high >= d.sl, hitTp = long ? c.high >= d.tp : c.low <= d.tp;
-      if (hitSl || hitTp) { outcome = hitSl ? "Stopped out  -1R" : `Target hit  +${rr.toFixed(2)}R`; endX = timeToX(c.time); break; }
+      const hs = long ? c.low <= d.sl : c.high >= d.sl, ht = long ? c.high >= d.tp : c.low <= d.tp;
+      if (hs || ht) { outcome = hs ? "sl" : "tp"; hitX = timeToX(c.time); break; }
     }
-    const w = Math.max(4, x2 - x1);
+    const show = sel || hoverId === d.id;
     const body = (e: React.PointerEvent) => startBody(e, d);
     const pct = (p: number) => `${(((p - d.entry.price) / d.entry.price) * 100).toFixed(2)}%`;
-    const lbl = (x: number, y: number, text: string, fill: string) => (
-      <g transform={`translate(${x},${y})`} pointerEvents="none">
-        <rect x={-text.length * 3.1 - 6} y={-9} width={text.length * 6.2 + 12} height={18} rx={3} fill={fill} />
-        <text x={0} y={4} textAnchor="middle" className="draw-label pos-label">{text}</text>
-      </g>
-    );
+    const tag = (cx: number, cy: number, text: string, fill: string) => {
+      const tw = text.length * 6.4 + 14;
+      return <g transform={`translate(${cx},${cy})`} pointerEvents="none">
+        <rect x={-tw / 2} y={-10} width={tw} height={20} rx={4} fill={fill} />
+        <text x={0} y={4} textAnchor="middle" className="pos-label">{text}</text>
+      </g>;
+    };
+    const cx = x1 + w / 2;
+    const outTxt = outcome === "tp" ? `  ·  hit +${rr.toFixed(2)}R` : outcome === "sl" ? "  ·  stopped −1R" : "";
+    const edge = (y: number, end: "sl" | "tp" | "entry", cursor: string) =>
+      <rect x={x1} y={y - 5} width={w} height={10} fill="transparent" style={{ cursor, pointerEvents: "all" }}
+        onPointerDown={(e) => { onSelect(d.id); startHandle(e, d, end); }} />;
     return (
-      <g className="draw-obj">
-        <rect x={x1} y={Math.min(ye, yt)} width={w} height={Math.abs(yt - ye)} fill="rgba(38,166,154,.22)" stroke={sel ? "#26a69a" : "none"} onPointerDown={body} className="hit-fill" />
-        <rect x={x1} y={Math.min(ye, ys)} width={w} height={Math.abs(ys - ye)} fill="rgba(239,83,80,.22)" stroke={sel ? "#ef5350" : "none"} onPointerDown={body} className="hit-fill" />
-        {outcome && <rect x={x1} y={Math.min(ye, outcome.startsWith("Stopped") ? ys : yt)} width={Math.max(0, endX - x1)} height={Math.abs((outcome.startsWith("Stopped") ? ys : yt) - ye)}
-          fill={outcome.startsWith("Stopped") ? "rgba(239,83,80,.25)" : "rgba(38,166,154,.25)"} pointerEvents="none" />}
-        <line x1={x1} x2={x1 + w} y1={ye} y2={ye} stroke="#b0b6c3" strokeWidth={1.5} pointerEvents="none" />
-        <>
-          {lbl(x1 + w / 2, yt + (long ? -12 : 12), `Target ${prec(d.tp)} (${pct(d.tp)})`, "#26a69a")}
-          {lbl(x1 + w / 2, ys + (long ? 12 : -12), `Stop ${prec(d.sl)} (${pct(d.sl)})`, "#ef5350")}
-          {lbl(x1 + w / 2, ye, `${long ? "Long" : "Short"}  R:R ${rr.toFixed(2)}${outcome ? `  ·  ${outcome}` : ""}`, "#2a2f3a")}
-        </>
+      <g className="draw-obj" onPointerEnter={() => setHoverId(d.id)} onPointerLeave={() => setHoverId((h) => (h === d.id ? null : h))}>
+        <rect x={x1} y={Math.min(ye, yt)} width={w} height={Math.abs(yt - ye)} fill="rgba(38,166,154,.20)" onPointerDown={body} className="hit-fill" />
+        <rect x={x1} y={Math.min(ye, ys)} width={w} height={Math.abs(ys - ye)} fill="rgba(239,83,80,.20)" onPointerDown={body} className="hit-fill" />
+        {outcome && <rect x={x1} y={Math.min(ye, outcome === "sl" ? ys : yt)} width={Math.max(0, hitX - x1)} height={Math.abs((outcome === "sl" ? ys : yt) - ye)}
+          fill={outcome === "sl" ? "rgba(239,83,80,.22)" : "rgba(38,166,154,.22)"} pointerEvents="none" />}
+        <line x1={x1} x2={x1 + w} y1={yt} y2={yt} stroke="#26a69a" strokeWidth={sel ? 1.5 : 1} pointerEvents="none" />
+        <line x1={x1} x2={x1 + w} y1={ys} y2={ys} stroke="#ef5350" strokeWidth={sel ? 1.5 : 1} pointerEvents="none" />
+        <line x1={x1} x2={x1 + w} y1={ye} y2={ye} stroke="#d1d4dc" strokeWidth={sel ? 1.5 : 1} pointerEvents="none" />
+        {edge(yt, "tp", "ns-resize")}
+        {edge(ys, "sl", "ns-resize")}
+        {edge(ye, "entry", "ns-resize")}
+        <rect x={x1 + w - 5} y={Math.min(yt, ys)} width={10} height={Math.abs(yt - ys)} fill="transparent" style={{ cursor: "ew-resize", pointerEvents: "all" }}
+          onPointerDown={(e) => { onSelect(d.id); startHandle(e, d, "w"); }} />
+        {show && <>
+          {tag(cx, yt + (long ? -14 : 14), `Target ${prec(d.tp)}  (${pct(d.tp)})`, "#1f8c7f")}
+          {tag(cx, ys + (long ? 14 : -14), `Stop ${prec(d.sl)}  (${pct(d.sl)})`, "#c64543")}
+          {tag(cx, ye + (long ? 14 : -14), `${long ? "Long" : "Short"}  R:R ${rr.toFixed(2)}${outTxt}`, "#2a2f3a")}
+        </>}
         {sel && <>
-          <rect x={x1 - 5} y={yt - 5} width={10} height={10} className="handle" onPointerDown={(e) => startHandle(e, d, "tp")} style={{ cursor: "ns-resize" }} />
-          <rect x={x1 - 5} y={ys - 5} width={10} height={10} className="handle" onPointerDown={(e) => startHandle(e, d, "sl")} style={{ cursor: "ns-resize" }} />
-          <circle cx={x1} cy={ye} r={6} className="handle" onPointerDown={body} />
-          <rect x={x1 + w - 5} y={ye - 5} width={10} height={10} className="handle" onPointerDown={(e) => startHandle(e, d, "w")} style={{ cursor: "ew-resize" }} />
+          <circle cx={x1} cy={yt} r={5.5} className="handle" pointerEvents="none" />
+          <circle cx={x1} cy={ys} r={5.5} className="handle" pointerEvents="none" />
+          <circle cx={x1} cy={ye} r={5.5} className="handle" pointerEvents="none" />
+          <circle cx={x1 + w} cy={ye} r={5.5} className="handle" pointerEvents="none" />
         </>}
       </g>
     );
@@ -275,7 +312,7 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
         return (
           <g key={o.id}>
             {o.draggable && <line x1={0} x2={size.w} y1={y} y2={y} stroke="transparent" strokeWidth={12} className="hit order-hit"
-              onPointerDown={(e) => { e.stopPropagation(); drag.current = { kind: "order", id: o.id }; svg.current?.setPointerCapture(e.pointerId); }} />}
+              onPointerDown={(e) => { e.stopPropagation(); drag.current = { kind: "order", id: o.id }; beginDrag(); }} />}
             <line x1={0} x2={size.w} y1={y} y2={y} stroke={o.color} strokeWidth={1.5} strokeDasharray={o.id === "entry" ? undefined : "6 4"} pointerEvents="none" />
             <g transform={`translate(8,${y})`} pointerEvents="none">
               <rect x={0} y={-9} width={o.label.length * 6.2 + 12} height={18} rx={3} fill={o.color} />

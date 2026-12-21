@@ -8,7 +8,7 @@ export function DrawingProps({ d, onChange, onDelete }: { d: Drawing; onChange: 
     <div className="panel">
       <h3>Properties</h3>
       <div className="prop-title"><span className="swatch" style={{ background: d.color }} />{drawingName(d)}</div>
-      <p className="hint">Drag the line to move it, drag a round handle to reshape it. Delete key removes it.</p>
+      <p className="hint">{d.type === "position" ? "Drag inside the box to move it. Drag the green, red or white line to change the target, stop or entry, and the right edge to change the width. Delete key removes it." : "Drag the line to move it, drag a round handle to reshape it. Delete key removes it."}</p>
       <label>Colour</label>
       <div className="color-row">
         {COLORS.map((c) => <button key={c} className={`color-dot ${c === d.color ? "on" : ""}`} style={{ background: c }} onClick={() => onChange({ ...d, color: c })} aria-label={c} />)}
