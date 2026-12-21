@@ -15,7 +15,7 @@
     "test": "npm test -w engine",
     "typecheck": "tsc -p contract && tsc -p engine && tsc -p bots && tsc -p server && tsc -p web",
     "build:site": "npm run build:static -w web",
-    "deploy": "npm run build:site && wrangler pages deploy web/dist --project-name chartlabs --branch main"
+    "deploy": "npm run build:site && cd web && wrangler deploy"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",

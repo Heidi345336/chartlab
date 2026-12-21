@@ -1,11 +1,7 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "chartlab-web",
+  // Hosted ChartLab: a static site (web/dist) served by Cloudflare. Deploy from the repo root: npm run deploy
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "chartlabs",
   "compatibility_date": "2026-12-16",
-  "observability": {
-    "enabled": true
-  },
-  "assets": {
-    "not_found_handling": "single-page-application"
-  }
+  "assets": { "directory": "./dist", "not_found_handling": "single-page-application" }
 }
