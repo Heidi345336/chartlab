@@ -250,3 +250,6 @@ button.danger:hover { border-color: #ef5350; }
 .pos-label { fill: #fff; }
 .pos-label { fill: #fff; font-size: 11px; font-weight: 600; }
 body.dragging-drawing, body.dragging-drawing * { cursor: grabbing !important; user-select: none; }
+.draw-layer, .draw-layer * { user-select: none; -webkit-user-select: none; touch-action: none; }
+.draw-layer text { pointer-events: none; }
+.chart-wrap, .chart-wrap * { user-select: none; -webkit-user-select: none; }

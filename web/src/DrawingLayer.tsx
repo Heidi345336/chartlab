@@ -139,14 +139,14 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
 
   // ---- moving ----
   const startBody = (e: React.PointerEvent, dr: Drawing) => {
-    e.stopPropagation();
+    e.stopPropagation(); e.preventDefault();
     onSelect(dr.id);
     const { x, y } = local(e);
     drag.current = { kind: "body", id: dr.id, startX: x, startY: y, orig: dr };
     beginDrag();
   };
   const startHandle = (e: React.PointerEvent, dr: Drawing, end: "a" | "b" | "sl" | "tp" | "w" | "entry") => {
-    e.stopPropagation();
+    e.stopPropagation(); e.preventDefault();
     drag.current = { kind: "handle", id: dr.id, end, orig: dr };
     beginDrag();
   };
@@ -201,9 +201,16 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
       lx = ev.clientX - r.left; ly = ev.clientY - r.top;
       if (!raf) raf = requestAnimationFrame(() => { raf = 0; moveRef.current(lx, ly); });
     };
-    const up = () => { if (raf) cancelAnimationFrame(raf); drag.current = null; window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); document.body.classList.remove("dragging-drawing"); };
+    const up = () => { if (raf) cancelAnimationFrame(raf); drag.current = null; window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); window.removeEventListener("blur", up); window.removeEventListener("mouseup", up); window.removeEventListener("dragend", up); document.body.classList.remove("dragging-drawing"); };
     window.addEventListener("pointermove", mv);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    const noDnd = (ev: Event) => ev.preventDefault();
+    window.addEventListener("dragstart", noDnd, { once: true });
+    window.addEventListener("dragend", up, { once: true });
+    window.addEventListener("mouseup", up, { once: true });
+    window.addEventListener("blur", up);
+    window.getSelection()?.removeAllRanges();
     document.body.classList.add("dragging-drawing");
   }
   const onUp = (e: React.PointerEvent) => {
