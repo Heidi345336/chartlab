@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defineBot, type Candle, type CostSettings } from "@chartlab/contract";
-import { aggregate, computeMetrics, ema, rsi, runBacktest, sma } from "../src/index.js";
+import { aggregate, cleanCandles, computeMetrics, ema, rsi, runBacktest, sma } from "../src/index.js";
 
 const noCost: CostSettings = { useBarSpread: false, fixedSpread: 0, commission: 0, slippage: 0 };
 const bar = (i: number, o: number, h: number, l: number, c: number, spread = 0): Candle => ({ time: 1_700_000_000 + i * 60, open: o, high: h, low: l, close: c, spread });
@@ -84,11 +84,27 @@ describe("metrics", () => {
 });
 
 describe("aggregate", () => {
+  it("weekly bars start Sunday UTC and monthly bars on the 1st", () => {
+    const sun = Date.UTC(2024, 0, 7, 22) / 1000, fri = Date.UTC(2024, 0, 12, 20) / 1000, nextSun = Date.UTC(2024, 0, 14, 22) / 1000;
+    const m1: Candle[] = [sun, fri, nextSun].map((time, i) => ({ time, open: i, high: i, low: i, close: i, spread: 0 }));
+    const w = aggregate(m1, "W1");
+    expect(w.map((c) => c.time)).toEqual([Date.UTC(2024, 0, 7) / 1000, Date.UTC(2024, 0, 14) / 1000]);
+    const mn = aggregate([...m1, { time: Date.UTC(2024, 1, 2) / 1000, open: 9, high: 9, low: 9, close: 9, spread: 0 }], "MN1");
+    expect(mn.map((c) => c.time)).toEqual([Date.UTC(2024, 0, 1) / 1000, Date.UTC(2024, 1, 1) / 1000]);
+  });
   it("builds M5 from M1", () => {
     const base = 1_700_000_100; // multiple of 300
     const m1: Candle[] = [0, 1, 2, 3, 4, 5].map((i) => ({ time: base + i * 60, open: i, high: i + 1, low: i - 1, close: i + 0.5, spread: 0.2 }));
     const m5 = aggregate(m1, "M5");
     expect(m5).toHaveLength(2);
     expect(m5[0]).toMatchObject({ open: 0, high: 5, low: -1, close: 4.5 });
+  });
+});
+
+describe("cleanCandles", () => {
+  it("drops impossible bars and isolated spikes, keeps real moves", () => {
+    const b = (i: number, p: number) => ({ time: i, open: p, high: p, low: p, close: p, spread: 0 });
+    const out = cleanCandles([b(1, 1.1), b(2, 1965), b(3, 1.1), b(4, -0.0001), b(5, 1.1), b(6, 1.5), b(7, 1.5)]);
+    expect(out.map((c) => c.time)).toEqual([1, 3, 5, 6, 7]);
   });
 });

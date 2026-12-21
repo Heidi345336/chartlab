@@ -111,6 +111,7 @@ export function App() {
         </label>
         <button onClick={() => loadCandles().catch((e: unknown) => setError(msg(e)))}>Latest</button>
         <span className="spacer" />
+        <a className="credit" href="https://www.tradingview.com/" target="_blank" rel="noreferrer">Charts by TradingView</a>
         <button onClick={() => setShowImport(true)}>Import data</button>
       </header>
 
@@ -125,7 +126,7 @@ export function App() {
         </section>
         <aside className="side">
           <IndicatorPanel specs={specs} onChange={setSpecs} />
-          <BacktestPanel symbol={symbol} timeframe={tf} onResult={onResult} onError={setError} />
+          <BacktestPanel symbol={symbol} lastPrice={candles[candles.length - 1]?.close ?? null} timeframe={tf} onResult={onResult} onError={setError} />
         </aside>
       </main>
 

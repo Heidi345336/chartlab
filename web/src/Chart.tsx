@@ -29,26 +29,44 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
   const olderRef = useRef(onNeedOlder);
   olderRef.current = onNeedOlder;
   const firstTime = useRef<number | null>(null);
+  const lastTime = useRef<number | null>(null);
 
   // Create the chart once.
   useEffect(() => {
     if (!box.current) return;
     const chart = createChart(box.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: "#0f1115" }, textColor: "#c9ccd3", panes: { separatorColor: "#2a2e39" } },
+      // Logo hidden; the TradingView credit their licence asks for is a text link in the toolbar instead.
+      layout: { attributionLogo: false, background: { type: ColorType.Solid, color: "#0f1115" }, textColor: "#c9ccd3", panes: { separatorColor: "#2a2e39" } },
       grid: { vertLines: { color: "#1c1f26" }, horzLines: { color: "#1c1f26" } },
       crosshair: { mode: CrosshairMode.Normal },
       timeScale: { timeVisible: true, secondsVisible: false, borderColor: "#2a2e39" },
       rightPriceScale: { borderColor: "#2a2e39" },
+      // Drag the chart any direction; drag the price or time scale to stretch it; double-click a scale to reset it.
+      handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
+      handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true } },
     });
     const series = chart.addSeries(CandlestickSeries, {
       upColor: "#26a69a", downColor: "#ef5350", borderVisible: false, wickUpColor: "#26a69a", wickDownColor: "#ef5350",
     });
     chartRef.current = chart;
+    // Free vertical movement: the price scale stops auto-fitting once you drag the chart up or down.
+    const el = box.current;
+    let downY: number | null = null;
+    const onDown = (e: MouseEvent) => { downY = e.clientY; };
+    const onMove = (e: MouseEvent) => {
+      if (downY === null || Math.abs(e.clientY - downY) < 4) return;
+      chart.priceScale("right").applyOptions({ autoScale: false });
+      downY = null;
+    };
+    const onUp = () => { downY = null; };
+    el.addEventListener("mousedown", onDown);
+    el.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
     candleRef.current = series;
     markersRef.current = createSeriesMarkers(series, []);
     chart.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r && r.from < 30) olderRef.current(); });
-    return () => { chart.remove(); chartRef.current = null; candleRef.current = null; lineRefs.current = []; };
+    return () => { el.removeEventListener("mousedown", onDown); el.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); chart.remove(); chartRef.current = null; candleRef.current = null; lineRefs.current = []; };
   }, []);
 
   // Candles. Keeps the view steady when older bars are added on the left.
@@ -57,9 +75,19 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
     if (!chart || !series) return;
     const prevFirst = firstTime.current;
     const range = chart.timeScale().getVisibleRange();
+    const ref = candles[candles.length - 1]?.close ?? 0;
+    const precision = ref < 20 ? 5 : ref < 500 ? 3 : 2;
+    series.applyOptions({ priceFormat: { type: "price", precision, minMove: 1 / 10 ** precision } });
     series.setData(candles.map((c) => ({ time: ts(c.time), open: c.open, high: c.high, low: c.low, close: c.close })));
     const newFirst = candles[0]?.time ?? null;
-    if (prevFirst !== null && newFirst !== null && newFirst < prevFirst && range) chart.timeScale().setVisibleRange(range);
+    const prepended = prevFirst !== null && newFirst !== null && newFirst < prevFirst && candles[candles.length - 1]?.time === lastTime.current;
+    if (prepended && range) chart.timeScale().setVisibleRange(range);
+    else if (candles.length) {
+      // New symbol, timeframe or jump: show the latest bars and fit prices again.
+      chart.priceScale("right").applyOptions({ autoScale: true });
+      chart.timeScale().setVisibleLogicalRange({ from: candles.length - 150, to: candles.length + 5 });
+    }
+    lastTime.current = candles[candles.length - 1]?.time ?? null;
     firstTime.current = newFirst;
   }, [candles]);
 
@@ -133,5 +161,14 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
 
-  return <div ref={box} className="chart" />;
+  return (
+    <>
+      <div ref={box} className="chart" />
+      <a className="brand-logo" href="https://www.pueanalytics.com" target="_blank" rel="noreferrer" title="PUE Analytics">
+        <img src="/brand/pue-analytics.svg" alt="PUE Analytics" />
+      </a>
+      <button className="autofit" title="Fit prices to the screen again (or double-click the price scale)"
+        onClick={() => chartRef.current?.priceScale("right").applyOptions({ autoScale: true })}>Auto</button>
+    </>
+  );
 }

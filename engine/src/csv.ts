@@ -41,7 +41,21 @@ export function parseCandleCsv(text: string): Candle[] {
     out.push({ time, open, high, low, close, spread: Number.isFinite(spread) ? spread : 0 });
   }
   out.sort((a, b) => a.time - b.time);
-  return out.filter((c, i) => i === 0 || c.time !== out[i - 1]!.time);
+  return cleanCandles(out.filter((c, i) => i === 0 || c.time !== out[i - 1]!.time));
+}
+
+/**
+ * Drops broken bars: non-positive or inconsistent prices, and isolated spikes (a bar more than 20% away
+ * from both neighbours while the neighbours agree with each other). Real moves persist; feed errors don't.
+ */
+export function cleanCandles(cs: readonly Candle[]): Candle[] {
+  const ok = cs.filter((c) => c.open > 0 && c.high > 0 && c.low > 0 && c.close > 0 && c.high >= c.low);
+  const far = (a: number, b: number) => Math.abs(a - b) / b > 0.2;
+  return ok.filter((c, i) => {
+    const prev = ok[i - 1], next = ok[i + 1];
+    if (!prev || !next) return true;
+    return !(far(c.close, prev.close) && far(c.close, next.close) && !far(next.close, prev.close));
+  });
 }
 
 function parseTime(s: string): number | null {

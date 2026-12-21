@@ -1,6 +1,7 @@
 import type { BacktestResult, Trade } from "@chartlab/contract";
 
 const fmtTime = (t: number) => new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ");
+const px = (n: number) => n.toFixed(n < 20 ? 5 : n < 500 ? 3 : 2);
 const r2 = (n: number) => `${n >= 0 ? "+" : ""}${n.toFixed(2)}`;
 
 export function Results({ result, selected, onSelect }: { result: BacktestResult; selected: Trade | null; onSelect: (t: Trade) => void }) {
@@ -41,8 +42,8 @@ export function Results({ result, selected, onSelect }: { result: BacktestResult
             <thead><tr><th>#</th><th>Side</th><th>Entry time</th><th>Entry</th><th>Exit time</th><th>Exit</th><th>Why</th><th>Bars</th><th>R</th></tr></thead>
             <tbody>{result.trades.map((t) => (
               <tr key={t.id} className={selected?.id === t.id ? "sel" : ""} onClick={() => onSelect(t)}>
-                <td>{t.id}</td><td>{t.side}</td><td>{fmtTime(t.entryTime)}</td><td>{t.entryPrice.toFixed(2)}</td>
-                <td>{fmtTime(t.exitTime)}</td><td>{t.exitPrice.toFixed(2)}</td><td>{t.exitReason.toUpperCase()}</td><td>{t.bars}</td>
+                <td>{t.id}</td><td>{t.side}</td><td>{fmtTime(t.entryTime)}</td><td>{px(t.entryPrice)}</td>
+                <td>{fmtTime(t.exitTime)}</td><td>{px(t.exitPrice)}</td><td>{t.exitReason.toUpperCase()}</td><td>{t.bars}</td>
                 <td className={t.r >= 0 ? "pos" : "neg"}>{r2(t.r)}</td>
               </tr>
             ))}</tbody>

@@ -2,15 +2,24 @@ import { useEffect, useState } from "react";
 import type { BacktestResult, BotInfo, CostSettings, Timeframe } from "@chartlab/contract";
 import { api } from "./api.js";
 
-interface Props { symbol: string; timeframe: Timeframe; onResult: (r: BacktestResult) => void; onError: (m: string) => void }
+interface Props { symbol: string; lastPrice: number | null; timeframe: Timeframe; onResult: (r: BacktestResult) => void; onError: (m: string) => void }
 
 const toUnix = (d: string) => (d ? Date.parse(`${d}T00:00:00Z`) / 1000 : undefined);
 
-export function BacktestPanel({ symbol, timeframe, onResult, onError }: Props) {
+/** Sensible starting costs by price level: FX pairs (~1.x) vs gold/indices. All in price units. */
+function defaultCosts(price: number | null): CostSettings {
+  if (price !== null && price < 20) return { useBarSpread: false, fixedSpread: 0.0001, commission: 0.00007, slippage: 0 };
+  return { useBarSpread: true, fixedSpread: 0.3, commission: 0.06, slippage: 0 };
+}
+
+export function BacktestPanel({ symbol, lastPrice, timeframe, onResult, onError }: Props) {
   const [bots, setBots] = useState<BotInfo[]>([]);
   const [botId, setBotId] = useState("");
   const [inputs, setInputs] = useState<Record<string, number>>({});
-  const [costs, setCosts] = useState<CostSettings>({ useBarSpread: true, fixedSpread: 0.3, commission: 0.06, slippage: 0 });
+  const [costs, setCosts] = useState<CostSettings>(defaultCosts(null));
+  const isFx = lastPrice !== null && lastPrice < 20;
+  // Reset costs when switching between FX and gold-type symbols.
+  useEffect(() => { setCosts(defaultCosts(lastPrice)); }, [symbol, isFx]); // eslint-disable-line react-hooks/exhaustive-deps
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [busy, setBusy] = useState(false);

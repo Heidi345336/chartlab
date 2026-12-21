@@ -1,9 +1,11 @@
 // Shared contract between engine, bots, server and web. Types only (plus the tiny defineBot helper).
 
-export type Timeframe = "M1" | "M5" | "M15" | "M30" | "H1" | "H4" | "D1";
-export const TIMEFRAMES: readonly Timeframe[] = ["M1", "M5", "M15", "M30", "H1", "H4", "D1"];
+export type Timeframe = "M1" | "M5" | "M15" | "M30" | "H1" | "H4" | "D1" | "W1" | "MN1";
+export const TIMEFRAMES: readonly Timeframe[] = ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN1"];
 export const TIMEFRAME_SECONDS: Record<Timeframe, number> = {
   M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400, D1: 86400,
+  /** W1 and MN1 bars follow the calendar (weeks start Sunday 00:00 UTC); these are nominal lengths for ordering and hold times. */
+  W1: 604800, MN1: 2629800,
 };
 
 /** One bar. time = bar open, unix seconds UTC. spread in price units. */
