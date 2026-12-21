@@ -1,3 +1,4 @@
+import { ChartTargetToggle, type ChartTarget } from "./ChartTarget.js";
 import { useState } from "react";
 import type { useReplay } from "./useReplay.js";
 import { DatePicker } from "./DatePicker.js";
@@ -12,7 +13,7 @@ const JUMPS: { label: string; sec: number }[] = [
   { label: "Bar", sec: 0 }, { label: "1 hour", sec: 3600 }, { label: "4 hours", sec: 14400 }, { label: "1 day", sec: 86400 }, { label: "1 week", sec: 604800 },
 ];
 
-export function ReplayBar({ r, time, onRestart }: { r: R; time: number | undefined; onRestart: (t: number) => void }) {
+export function ReplayBar({ r, time, onRestart, target, onTarget }: { r: R; time: number | undefined; onRestart: (t: number) => void; target?: ChartTarget; onTarget?: (t: ChartTarget) => void }) {
   const { s } = r;
   const [jump, setJump] = useState(0);
   const [day, setDay] = useState("");
@@ -23,6 +24,7 @@ export function ReplayBar({ r, time, onRestart }: { r: R; time: number | undefin
     <div className="replay-bar">
       <div className="rp-row">
         <b className="rp-title">REPLAY</b>
+        {target && onTarget && <ChartTargetToggle value={target} onChange={onTarget} />}
         <span className="rp-time">{time ? new Date(time * 1000).toISOString().slice(0, 16).replace("T", " ") : ""} UTC</span>
         <button title="Play / pause (Space)" onClick={() => r.setPlaying(!s.playing)}>{s.playing ? "❚❚" : "▶"}</button>
         <button title="Jump forward (→)" onClick={() => r.advance(jump)}>▶|</button>

@@ -1,4 +1,5 @@
 import { DatePicker } from "./DatePicker.js";
+import { ChartTargetToggle } from "./ChartTarget.js";
 
 /** First second of the page after the one starting at `start`. */
 export const pageEndOf = (start: number, unit: PageUnit, bucket: (t: number, u: PageUnit) => number) => bucket(start + (unit === "MN1" ? 32 : unit === "W1" ? 7.5 : 1.5) * 86400, unit);
@@ -21,9 +22,7 @@ export function PageBar({ start, unit, bars, onUnit, onPrev, onNext, onDate, onE
   return (
     <div className="page-bar">
       <b className="rp-title">PAGE</b>
-      {target && onTarget && <span className="page-target" title="Which chart the page buttons move">
-        {(["1", "both", "2"] as const).map((t) => <button key={t} className={target === t ? "on" : ""} onClick={() => onTarget(t)}>{t === "both" ? "Both" : `Chart ${t}`}</button>)}
-      </span>}
+      {target && onTarget && <ChartTargetToggle value={target} onChange={onTarget} />}
       <select value={unit} onChange={(e) => onUnit(e.target.value as PageUnit)} title="How much to show at a time">
         {(Object.keys(NAMES) as PageUnit[]).map((u) => <option key={u} value={u}>{NAMES[u]}</option>)}
       </select>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TIMEFRAME_SECONDS, type Candle, type IndicatorResult, type IndicatorSpec, type NewsEvent, type Timeframe } from "@chartlab/contract";
 import { api, type SymbolEntry } from "./api.js";
 import { Chart } from "./Chart.js";
@@ -9,10 +9,12 @@ const PAGE = 3000;
 const none = () => {};
 
 /** An extra chart window with its own symbol and timeframe. Shares the indicators of the main chart. */
-export function MiniPane({ symbols, initialSymbol, initialTf, specs, showNews, page = null }: {
+export function MiniPane({ symbols, initialSymbol, initialTf, specs, showNews, page = null, replayEnd = null }: {
   symbols: SymbolEntry[]; initialSymbol: string; initialTf: Timeframe; specs: IndicatorSpec[]; showNews: boolean;
   /** When set, this chart shows only that day, week or month (page mode). */
   page?: { start: number; unit: PageUnit } | null;
+  /** Replay: show only bars that closed by this time (null when this chart is not replaying). */
+  replayEnd?: number | null;
 }) {
   const [symbol, setSymbol] = useState(initialSymbol);
   const [tf, setTf] = useState<Timeframe>(initialTf);
@@ -58,13 +60,26 @@ export function MiniPane({ symbols, initialSymbol, initialTf, specs, showNews, p
       .catch(none).finally(() => { loading.current = false; });
   }, [candles, hasMore, symbol, tf]);
 
+  // Replay: make sure bars up to the replay time are loaded, then hide everything after it.
+  const replayActive = replayEnd !== null;
+  useEffect(() => {
+    if (!replayActive || replayEnd === null || page) return;
+    const first = candles[0], last = candles[candles.length - 1];
+    if (first && last && replayEnd >= first.time && replayEnd <= last.time + TIMEFRAME_SECONDS[tf]) return;
+    api.candles(symbol, tf, PAGE, replayEnd + TIMEFRAME_SECONDS[tf] * 500).then((r) => { setResetKey((k) => k + 1); setCandles(r.candles); setHasMore(r.hasMore); }).catch(none);
+  }, [replayActive, replayEnd === null ? 0 : Math.floor(replayEnd / 86400), symbol, tf]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Starting or stopping a replay re-centres this chart on the latest visible bar.
+  useEffect(() => { setResetKey((k) => k + 1); }, [replayActive]);
+  const step = TIMEFRAME_SECONDS[tf];
+  const shown = useMemo(() => (replayEnd === null ? candles : candles.filter((c) => c.time + step <= replayEnd)), [candles, replayEnd, step]);
+
   return (
     <div className="pane">
       <div className="pane-head">
         <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>{symbols.map((s) => <option key={s.symbol}>{s.symbol}</option>)}</select>
         <select value={tf} onChange={(e) => setTf(e.target.value as Timeframe)}>{(current?.timeframes ?? []).map((t) => <option key={t}>{t}</option>)}</select>
       </div>
-      <Chart candles={candles} indicators={indicators} specs={specs} trades={[]} selectedTrade={null} onNeedOlder={older} focus={null}
+      <Chart candles={shown} replaying={replayActive} indicators={indicators} specs={specs} trades={[]} selectedTrade={null} onNeedOlder={older} focus={null}
         tool="cursor" drawings={[]} onCreateDrawing={none} onChangeDrawing={none} selectedDrawing={null} onSelectDrawing={none}
         barSeconds={TIMEFRAME_SECONDS[tf]} news={news} fitSeq={page ? fitSeq : 0} resetKey={resetKey} />
     </div>

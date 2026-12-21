@@ -84,7 +84,11 @@ export function App() {
   const rp = replay.s;
   const [pendingStart, setPendingStart] = useState<number | null>(null);
   useEffect(() => { if (pendingStart !== null) { replay.start(pendingStart); setPendingStart(null); } }, [candles, pendingStart]); // eslint-disable-line react-hooks/exhaustive-deps
-  const shownCandles = useMemo(() => (rp.active ? candles.slice(0, rp.cut + 1) : candles), [rp.active, rp.cut, candles]);
+  // Replay drives the charts the Chart 1 / Both / Chart 2 toggle picks (two-chart layouts).
+  const replayMain = paneCount < 2 || pageTarget !== "2", replaySecond = paneCount >= 2 && pageTarget !== "1";
+  const shownCandles = useMemo(() => (rp.active && replayMain ? candles.slice(0, rp.cut + 1) : candles), [rp.active, replayMain, rp.cut, candles]);
+  /** End of the replay's current bar: the second chart shows only bars closed by then. */
+  const replayEnd = rp.active && replaySecond && candles[rp.cut] ? candles[rp.cut]!.time + TIMEFRAME_SECONDS[tf] : null;
   const orderLines = rp.pos ? [
     { id: "entry", price: rp.pos.entryPrice, color: "#9aa0ac", label: `${rp.pos.side === "long" ? "Long" : "Short"} entry`, draggable: false },
     { id: "sl", price: rp.pos.sl, color: "#ef5350", label: "SL · drag", draggable: true },
@@ -206,6 +210,8 @@ export function App() {
   const pagePrev = () => applyPage((p) => ({ ...p, start: bucketStart(p.start - 1, p.unit) }));
   const pageNext = () => applyPage((p) => ({ ...p, start: pageEnd(p.start, p.unit) }));
   const shownPage = movesMain || !page2 ? page : page2;
+  // A second chart that appears (or is still unpaged) while page mode is on joins it at the main chart's page.
+  useEffect(() => { if (page && twoPages && !page2) setPage2(page); }, [page, page2, twoPages]);
   const pageRef = useRef({ pagePrev, pageNext, on: false });
   pageRef.current = { pagePrev, pageNext, on: page !== null };
 
@@ -302,7 +308,7 @@ export function App() {
             onPrev={pagePrev} onNext={pageNext} onDate={(t) => openPage(t, shownPage.unit)}
             {...(twoPages ? { target: pageTarget, onTarget: setPageTarget } : {})}
             onExit={() => { setPage(null); setPage2(null); loadCandles().catch((e: unknown) => setError(msg(e))); }} />}
-          {rp.active && <ReplayBar r={replay} time={candles[rp.cut]?.time} onRestart={(t) => {
+          {rp.active && <ReplayBar r={replay} time={candles[rp.cut]?.time} {...(paneCount >= 2 ? { target: pageTarget, onTarget: setPageTarget } : {})} onRestart={(t) => {
             loadCandles(t + TIMEFRAME_SECONDS[tf] * 200).then(() => setPendingStart(t)).catch((er: unknown) => setError(msg(er)));
           }} />}
           </div>
@@ -310,7 +316,7 @@ export function App() {
             const alt = symbols.filter((x) => x.symbol !== symbol);
             const sym = (k % 2 === 0 ? alt[0] : symbols.find((x) => x.symbol === symbol))?.symbol ?? symbol;
             const tfs: Timeframe[] = ["H4", "D1", "M15"];
-            return <MiniPane key={k} symbols={symbols} initialSymbol={sym} initialTf={k === 0 ? tf : tfs[k - 1] ?? "H4"} specs={visibleSpecs} showNews={showNews} page={k === 0 && page ? page2 : null} />;
+            return <MiniPane key={k} symbols={symbols} initialSymbol={sym} initialTf={k === 0 ? tf : tfs[k - 1] ?? "H4"} specs={visibleSpecs} showNews={showNews} page={k === 0 && page ? page2 : null} replayEnd={k === 0 ? replayEnd : null} />;
           })}
         </section>
         <aside className={`side ${sideOpen ? "" : "collapsed"}`}>

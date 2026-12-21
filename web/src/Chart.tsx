@@ -180,7 +180,7 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
     }
     lastTime.current = candles[candles.length - 1]?.time ?? null;
     firstTime.current = newFirst;
-  }, [candles]);
+  }, [candles, resetKey]);
 
   // Indicator lines. Overlays share the price pane; others get their own pane each.
   useEffect(() => {
@@ -255,6 +255,23 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
     chart.priceScale("right").applyOptions({ autoScale: true });
     chart.timeScale().setVisibleLogicalRange({ from: -2, to: candles.length + 2 });
   }, [fitSeq]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Page mode: when the chart changes size (layout switch, panel toggle, full screen), fit the page again.
+  const fitLen = useRef(0);
+  fitLen.current = fitSeq ? candles.length : 0;
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let last = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      const w = el.clientWidth;
+      if (w === last) return;
+      last = w;
+      const n = fitLen.current, chart = chartRef.current;
+      if (n && chart) requestAnimationFrame(() => chart.timeScale().setVisibleLogicalRange({ from: -2, to: n + 2 }));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Scroll to a time on request.
   useEffect(() => {
