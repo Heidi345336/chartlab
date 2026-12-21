@@ -66,9 +66,13 @@ export function App() {
   const [resultsOpen, setResultsOpen] = useState(true);
   const [botInfo, setBotInfo] = useState<BotInfo | undefined>(undefined);
   const [rulesOpen, setRulesOpen] = useState(true);
+  // Tick boxes beside the bot's rules: only a checklist for the trader, nothing reads them.
+  const [ruleTicks, setRuleTicks] = useState<ReadonlySet<number>>(new Set());
   const [gotoDate, setGotoDate] = useState("");
   const [news, setNews] = useState<NewsEvent[]>([]);
   const [showNews, setShowNews] = useState(true);
+  // "Bot entries" indicator: a bot's trades on this symbol, drawn with the position tool.
+  const [entries, setEntries] = useState<{ symbol: string; botName: string; trades: Trade[]; busy: boolean } | null>(null);
   const loadingOlder = useRef(false);
   const indSeq = useRef(0);
   const drawings = drawingsBySymbol[symbol] ?? [];
@@ -88,6 +92,9 @@ export function App() {
   }, [candles, symbol, tf]);
   const replay = useReplay(candles, replayCosts, loadNewer);
   const rp = replay.s;
+  const posOpen = rp.pos !== null;
+  useEffect(() => { if (posOpen) setRuleTicks(new Set()); }, [posOpen]);
+  useEffect(() => { setRuleTicks(new Set()); }, [botInfo?.id]);
   const [pendingStart, setPendingStart] = useState<number | null>(null);
   useEffect(() => { if (pendingStart !== null) { replay.start(pendingStart); setPendingStart(null); } }, [candles, pendingStart]); // eslint-disable-line react-hooks/exhaustive-deps
   // Replay drives the charts the Chart 1 / Both / Chart 2 toggle picks (two-chart layouts).
@@ -255,6 +262,22 @@ export function App() {
     } catch (e) { setError(msg(e)); }
   }, [candles, loadCandles, tf]);
 
+  /** Runs a built-in bot over the whole M5 history of this symbol and draws its trades as positions. */
+  const showBotEntries = useCallback(async (botId: string) => {
+    const sym = symbol;
+    try {
+      const bot = (await api.bots()).find((b) => b.id === botId);
+      if (!bot || !sym) return;
+      setEntries({ symbol: sym, botName: bot.name, trades: [], busy: true });
+      const price = candles[candles.length - 1]?.close ?? null;
+      const costs = price !== null && price < 20
+        ? { useBarSpread: false, fixedSpread: 0.0001, commission: 0.00007, slippage: 0 }
+        : { useBarSpread: true, fixedSpread: 0.3, commission: 0.06, slippage: 0 };
+      const r = await api.runBacktest({ symbol: sym, timeframe: "M5", botId: bot.id, inputs: bot.inputs, costs });
+      setEntries({ symbol: sym, botName: bot.name, trades: r.trades, busy: false });
+    } catch (e) { setEntries(null); setError(msg(e)); }
+  }, [symbol, candles]);
+
   const onResult = (r: BacktestResult) => {
     setResult(r);
     setSelected(null);
@@ -315,13 +338,31 @@ export function App() {
                 onCreateDrawing={(d) => { setDrawings((ds) => [...ds, d]); setTool("cursor"); setSelDrawing(d.id); setSelectedSpec(null); }}
                 onChangeDrawing={(d) => setDrawings((ds) => ds.map((x) => (x.id === d.id ? d : x)))} trades={rp.active ? rp.trades : result && result.request.symbol === symbol && result.request.timeframe === tf ? result.trades : []}
                 setups={!rp.active && result && result.request.symbol === symbol && result.request.timeframe === tf ? result.setups ?? [] : []}
+                positions={entries && entries.symbol === symbol ? entries.trades : []}
                 selectedTrade={selected} onNeedOlder={loadOlder} focus={focus} />}
+          {entries && entries.symbol === symbol && (
+            <div className="entries-chip" title="Each bot trade drawn with the position tool: grey line = entry, red = stop, green = target. Hover a box for the numbers.">
+              {entries.busy ? `Finding ${entries.botName} entries…` : `${entries.botName} entries · ${entries.trades.length} trades`}
+              <button onClick={() => setEntries(null)} title="Remove from the chart">×</button>
+            </div>
+          )}
           {botInfo?.rules && botInfo.rules.length > 0 && (
             <div className={`rules-panel ${rulesOpen ? "" : "closed"}`}>
               <button className="rules-head" title={rulesOpen ? "Hide the setup rules" : "Show the setup rules"} onClick={() => setRulesOpen((o) => !o)}>
                 {botInfo.name} rules {rulesOpen ? "▴" : "▾"}
               </button>
-              {rulesOpen && <ol>{botInfo.rules.map((r, k) => <li key={k}>{r}</li>)}</ol>}
+              {rulesOpen && <>
+                <ol className="rules-list">{botInfo.rules.map((r, k) => (
+                  <li key={k} className={ruleTicks.has(k) ? "ticked" : ""}>
+                    <label><input type="checkbox" checked={ruleTicks.has(k)} onChange={() => setRuleTicks((t) => { const n = new Set(t); if (n.has(k)) n.delete(k); else n.add(k); return n; })} />
+                      <span>{r}</span></label>
+                  </li>))}
+                </ol>
+                <div className="rules-foot">
+                  <span>{ruleTicks.size}/{botInfo.rules.length} ticked</span>
+                  <button title="Untick every rule" onClick={() => setRuleTicks(new Set())}>Clear</button>
+                </div>
+              </>}
             </div>
           )}
           {symbols.length > 0 && <div className="chart-corner">
@@ -373,7 +414,10 @@ export function App() {
           </div>
         </div>
       )}
-      {showPicker && <IndicatorPicker onClose={() => setShowPicker(false)} onPick={(e) => {
+      {showPicker && <IndicatorPicker onClose={() => setShowPicker(false)}
+        extras={[{ id: "pullback-5m", name: "ICY revised entries", short: "Positions", description: "Every ICY revised trade on this symbol drawn with the long/short position tool: entry, stop (red) and target (green). Uses the bot's current rules on the 5m; view on any timeframe." }]}
+        onPickExtra={(id) => { setShowPicker(false); void showBotEntries(id); }}
+        onPick={(e) => {
         const s = newSpec(e, specs);
         setSpecs((all) => [...all, s]);
         setSelectedSpec(s.id);

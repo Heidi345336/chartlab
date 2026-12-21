@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { CATALOG, type CatalogEntry } from "./indicatorCatalog.js";
 
 /** Overlay window with a search box, like TradingView's indicator list. */
-export function IndicatorPicker({ onPick, onClose }: { onPick: (e: CatalogEntry) => void; onClose: () => void }) {
+/** Picker entries that are not line indicators, e.g. a bot's entries drawn on the chart. */
+export interface ExtraEntry { id: string; name: string; short: string; description: string }
+
+export function IndicatorPicker({ onPick, onClose, extras = [], onPickExtra }: { onPick: (e: CatalogEntry) => void; onClose: () => void; extras?: ExtraEntry[]; onPickExtra?: (id: string) => void }) {
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -10,6 +13,7 @@ export function IndicatorPicker({ onPick, onClose }: { onPick: (e: CatalogEntry)
 
   const term = q.trim().toLowerCase();
   const list = CATALOG.filter((e) => !term || `${e.name} ${e.short} ${e.description}`.toLowerCase().includes(term));
+  const shownExtras = extras.filter((e) => !term || `${e.name} ${e.short} ${e.description}`.toLowerCase().includes(term));
 
   return (
     <div className="modal-bg" onClick={onClose}>
@@ -27,7 +31,13 @@ export function IndicatorPicker({ onPick, onClose }: { onPick: (e: CatalogEntry)
             if (e.key === "Escape") onClose();
           }} />
         <div className="picker-list">
-          {list.length === 0 && <div className="hint">No indicator matches “{q}”.</div>}
+          {list.length === 0 && shownExtras.length === 0 && <div className="hint">No indicator matches “{q}”.</div>}
+          {shownExtras.map((e) => (
+            <button key={e.id} className="picker-item" onClick={() => onPickExtra?.(e.id)}>
+              <b>{e.name} <span>{e.short}</span></b>
+              <small>{e.description}</small>
+            </button>
+          ))}
           {list.map((e, i) => (
             <button key={e.kind} className={`picker-item ${i === active ? "on" : ""}`} onMouseEnter={() => setActive(i)} onClick={() => onPick(e)}>
               <b>{e.name} <span>{e.short}</span></b>
