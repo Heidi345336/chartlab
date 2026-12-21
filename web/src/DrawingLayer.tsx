@@ -17,6 +17,8 @@ interface Props {
   onChange: (d: Drawing) => void;
   orderLines?: OrderLine[];
   onOrderLine?: (id: string, price: number) => void;
+  /** Replay pick mode: the clicked bar's time. */
+  onReplayPick?: (time: number) => void;
 }
 
 export interface OrderLine { id: string; price: number; color: string; label: string; draggable: boolean }
@@ -30,7 +32,7 @@ type Drag =
  * SVG layer over the price pane. Lines are objects: click to select (handles appear), drag the line or a handle
  * to move it, Delete to remove. Times map to bar positions, so a line stays put when you zoom or scroll.
  */
-export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawings, selectedId, onSelect, onCreate, onChange, orderLines = [], onOrderLine }: Props) {
+export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawings, selectedId, onSelect, onCreate, onChange, orderLines = [], onOrderLine, onReplayPick }: Props) {
   const [, setFrame] = useState(0);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [pending, setPending] = useState<Point | null>(null);
@@ -87,13 +89,14 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
     const { x, y } = local(e);
     downAt.current = { x, y };
     svg.current?.setPointerCapture(e.pointerId);
-    if (tool === "hline") return;
+    if (tool === "hline" || tool === "replay") return;
     if (!pending) setPending(pointAt(x, y));
   };
   const createUp = (e: React.PointerEvent) => {
     const { x, y } = local(e);
     const d = downAt.current;
     downAt.current = null;
+    if (tool === "replay") { if (!d || Math.hypot(x - d.x, y - d.y) < 6) onReplayPick?.(xToTime(x)); return; }
     const base = { id: newId(), color: DRAW_COLOR, width: 2, style: "solid" as const };
     if (tool === "hline") { onCreate({ ...base, type: "hline", price: yToPrice(y) }); return; }
     if (!pending) return;
@@ -122,7 +125,7 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
   };
   const onMove = (e: React.PointerEvent) => {
     const { x, y } = local(e);
-    if (tool === "trend" && pending) setHover(pointAt(x, y));
+    if ((tool === "trend" && pending) || tool === "replay") setHover(pointAt(x, y));
     const g = drag.current;
     if (!g) return;
     if (g.kind === "order") { onOrderLine?.(g.id, yToPrice(y)); return; }
@@ -193,6 +196,11 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
           </g>
         );
       })}
+      {tool === "replay" && hover && (() => {
+        const x = timeToX(hover.time);
+        return <g pointerEvents="none"><rect x={x} y={0} width={Math.max(0, size.w - x)} height={size.h} fill="rgba(41,98,255,.12)" />
+          <line x1={x} x2={x} y1={0} y2={size.h} stroke="#2962ff" strokeWidth={2} /></g>;
+      })()}
       {pending && (
         <g pointerEvents="none">
           <circle cx={timeToX(pending.time)} cy={priceToY(pending.price)} r={5} className="handle" />

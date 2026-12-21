@@ -33,12 +33,13 @@ interface Props {
   replaying?: boolean;
   /** When this changes (and is not 0), show every bar. */
   fitSeq?: number;
+  onReplayPick?: (time: number) => void;
   news: NewsEvent[];
 }
 
 const ts = (t: number) => t as UTCTimestamp;
 
-export function Chart({ candles, indicators, specs, trades, selectedTrade, onNeedOlder, focus, tool, drawings, onCreateDrawing, onChangeDrawing, selectedDrawing, onSelectDrawing, barSeconds, news, orderLines, onOrderLine, replaying, fitSeq = 0 }: Props) {
+export function Chart({ candles, indicators, specs, trades, selectedTrade, onNeedOlder, focus, tool, drawings, onCreateDrawing, onChangeDrawing, selectedDrawing, onSelectDrawing, barSeconds, news, orderLines, onOrderLine, replaying, fitSeq = 0, onReplayPick }: Props) {
   const newsLayer = useRef<HTMLDivElement>(null);
   const newsRef = useRef<{ news: NewsEvent[]; candles: Candle[] }>({ news, candles });
   newsRef.current = { news, candles };
@@ -263,9 +264,9 @@ export function Chart({ candles, indicators, specs, trades, selectedTrade, onNee
       <div ref={box} className={`chart ${tool !== "cursor" ? "drawing" : ""}`} />
       <div ref={newsLayer} className="news-layer" />
       <DrawingLayer chart={ready?.chart ?? null} series={ready?.series ?? null} candles={candles} barSeconds={barSeconds} tool={tool}
-        drawings={drawings} selectedId={selectedDrawing} onSelect={onSelectDrawing} onCreate={onCreateDrawing} onChange={onChangeDrawing} orderLines={orderLines} onOrderLine={onOrderLine} />
+        drawings={drawings} selectedId={selectedDrawing} onSelect={onSelectDrawing} onCreate={onCreateDrawing} onChange={onChangeDrawing} orderLines={orderLines} onOrderLine={onOrderLine} {...(onReplayPick ? { onReplayPick } : {})} />
       {tool !== "cursor" && (
-        <div className="draw-hint">{tool === "hline" ? "Click a price to place a horizontal line" : "Click (or drag) from the start point to the end point"}<span>Esc to cancel</span></div>
+        <div className="draw-hint">{tool === "replay" ? "Click a bar to start the replay from there" : tool === "hline" ? "Click a price to place a horizontal line" : "Click (or drag) from the start point to the end point"}<span>Esc to cancel</span></div>
       )}
       <a className="brand-logo" href="https://www.pueanalytics.com" target="_blank" rel="noreferrer" title="PUE Analytics">
         <img src="/brand/pue-analytics.svg" alt="PUE Analytics" />

@@ -1,7 +1,7 @@
 import type { IndicatorSpec } from "@chartlab/contract";
 import { label } from "./indicatorCatalog.js";
 
-export type Tool = "cursor" | "hline" | "trend";
+export type Tool = "cursor" | "hline" | "trend" | "replay";
 
 export const TOOLS: { id: Tool; name: string; key: string; help: string; icon: JSX.Element }[] = [
   { id: "cursor", name: "Cursor", key: "V", help: "Move and zoom the chart", icon: <path d="M5 3l14 8-6 2-2 6z" /> },
