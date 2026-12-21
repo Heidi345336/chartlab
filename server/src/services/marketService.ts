@@ -1,6 +1,6 @@
 // Business logic for market data: timeframes, windows, indicators, imports.
 import { TIMEFRAMES, TIMEFRAME_SECONDS, type Candle, type CandlesResponse, type IndicatorResult, type IndicatorSpec, type SymbolInfo, type Timeframe } from "@chartlab/contract";
-import { aggregate, computeIndicator, endIndex, mergeCandles, newsFor, parseCandleCsv } from "@chartlab/engine";
+import { aggregate, computeIndicator, endIndex, mergeCandles, newsFor, parseCandleCsv, warmupBars } from "@chartlab/engine";
 import { allNews } from "../data/newsStore.js";
 import { getBaseTimeframe, listSymbols, readCandles, writeCandles } from "../data/candleStore.js";
 
@@ -41,7 +41,7 @@ export function indicators(symbol: string, tf: Timeframe, limit: number, specs: 
   const all = series(symbol, tf);
   const end = endIndex(all, to);
   const start = Math.max(0, end - limit);
-  const from = Math.max(0, start - WARMUP);
+  const from = Math.max(0, start - Math.max(WARMUP, warmupBars(specs, tf)));
   const window = all.slice(from, end);
   return specs.map((s) => {
     const r = computeIndicator(window, s);

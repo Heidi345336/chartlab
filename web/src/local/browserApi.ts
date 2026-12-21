@@ -1,6 +1,6 @@
 // In-browser implementation of the API, used by the hosted site. Same behaviour as the local server.
 import { TIMEFRAMES, TIMEFRAME_SECONDS, type NewsEvent, type BacktestResult, type Candle, type Timeframe } from "@chartlab/contract";
-import { aggregate, computeIndicator, endIndex, mergeCandles, newsFor, parseCandleCsv , compileBot } from "@chartlab/engine";
+import { aggregate, computeIndicator, endIndex, mergeCandles, newsFor, parseCandleCsv, compileBot, warmupBars } from "@chartlab/engine";
 import { bots } from "@chartlab/bots";
 import type { Api, SymbolEntry } from "../apiTypes.js";
 import { allRuns, allSymbols, getRun, getSymbol, putRun, putSymbol } from "./db.js";
@@ -123,8 +123,7 @@ export const browserApi: Api = {
   },
 
   async indicators({ symbol, timeframe, limit, to, specs }) {
-    const WARMUP = 1000;
-    const w = await window(symbol, timeframe, limit + WARMUP, to);
+    const w = await window(symbol, timeframe, limit + warmupBars(specs, timeframe), to);
     const skip = Math.max(0, w.candles.length - limit);
     return specs.map((s) => {
       const r = computeIndicator(w.candles, s);

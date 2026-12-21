@@ -1,4 +1,4 @@
-import { LEVEL_CODES, type Candle, type IndicatorResult, type IndicatorSpec, type Timeframe } from "@chartlab/contract";
+import { LEVEL_CODES, TIMEFRAME_SECONDS, type Candle, type IndicatorResult, type IndicatorSpec, type Timeframe } from "@chartlab/contract";
 import { bucketStart } from "./aggregate.js";
 
 type Series = (number | null)[];
@@ -140,4 +140,18 @@ export function candleLevels(candles: readonly Candle[], tf: Timeframe, show: re
     name: `${code[0] === "p" ? "Prev" : "Cur"} ${tf} ${LEVEL_STYLE[code[1]!]!.name}`,
     values: out[code]!, color: LEVEL_STYLE[code[1]!]!.color, dashed: code[0] === "p", step: true,
   }));
+}
+
+/**
+ * Extra bars an indicator needs before the first bar on screen. Candle Levels needs two whole candles of its
+ * own timeframe (e.g. two weeks of M1 bars), so the previous week's levels exist from the first bar shown.
+ */
+export function warmupBars(specs: readonly IndicatorSpec[], tf: Timeframe): number {
+  let w = 1000;
+  for (const s of specs) {
+    if (s.kind !== "LEVELS") continue;
+    const big = TIMEFRAME_SECONDS[s.levelsTf ?? "D1"], small = TIMEFRAME_SECONDS[tf];
+    if (big > small) w = Math.max(w, Math.ceil((2.2 * big) / small));
+  }
+  return w;
 }
