@@ -19,7 +19,11 @@ interface Props {
   onOrderLine?: (id: string, price: number) => void;
   /** Replay pick mode: the clicked bar's time. */
   onReplayPick?: (time: number) => void;
+  /** Bot trades shown as plain lines (entry, stop, target) from entry to exit. Not selectable. */
+  tradeLines?: TradeLine[];
 }
+
+export interface TradeLine { id: number; from: number; to: number; entry: number; sl: number; tp: number | null }
 
 export interface OrderLine { id: string; price: number; color: string; label: string; draggable: boolean }
 
@@ -32,7 +36,7 @@ type Drag =
  * SVG layer over the price pane. Lines are objects: click to select (handles appear), drag the line or a handle
  * to move it, Delete to remove. Times map to bar positions, so a line stays put when you zoom or scroll.
  */
-export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawings, selectedId, onSelect, onCreate, onChange, orderLines = [], onOrderLine, onReplayPick }: Props) {
+export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawings, selectedId, onSelect, onCreate, onChange, orderLines = [], onOrderLine, onReplayPick, tradeLines = [] }: Props) {
   const [, setFrame] = useState(0);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [pending, setPending] = useState<Point | null>(null);
@@ -284,6 +288,16 @@ export function DrawingLayer({ chart, series, candles, barSeconds, tool, drawing
     <svg ref={svg} className={`draw-layer ${creating ? "creating" : ""}`} width={size.w} height={size.h}
       onPointerDown={creating ? createDown : undefined} onPointerMove={onMove} onPointerUp={onUp}>
       {creating && <rect width={size.w} height={size.h} fill="transparent" />}
+      {tradeLines.map((t) => {
+        const x1 = timeToX(t.from), x2 = Math.max(x1 + 4, timeToX(t.to));
+        if (x2 < 0 || x1 > size.w) return null;
+        const seg = (p: number, color: string, dash?: string) => { const y = priceToY(p); return <line x1={x1} x2={x2} y1={y} y2={y} stroke={color} strokeWidth={1.5} strokeDasharray={dash} />; };
+        return <g key={`t${t.id}`} pointerEvents="none">
+          {seg(t.entry, "#d1d4dc")}
+          {seg(t.sl, "#ef5350", "5 3")}
+          {t.tp !== null && seg(t.tp, "#26a69a", "5 3")}
+        </g>;
+      })}
       {drawings.map((d) => {
         const sel = d.id === selectedId;
         const dash = dashArray(d.style, d.width);

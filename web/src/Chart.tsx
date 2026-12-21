@@ -6,7 +6,7 @@ import {
 import type { Candle, IndicatorResult, IndicatorSpec, NewsEvent, Trade, SetupNote } from "@chartlab/contract";
 import type { Tool } from "./ToolRail.js";
 import type { Drawing } from "./drawings.js";
-import { DrawingLayer, type OrderLine } from "./DrawingLayer.js";
+import { DrawingLayer, type OrderLine, type TradeLine } from "./DrawingLayer.js";
 
 export type { Drawing } from "./drawings.js";
 
@@ -18,7 +18,7 @@ interface Props {
   /** Setup steps a bot logged; drawn as small markers. */
   setups?: SetupNote[];
   selectedTrade: Trade | null;
-  /** Bot trades drawn with the long/short position tool (read-only). */
+  /** Bot trades drawn as entry / stop / target lines (read-only). */
   positions?: Trade[];
   /** Called when the user scrolls near the left edge. */
   onNeedOlder: () => void;
@@ -308,25 +308,21 @@ export function Chart({ candles, indicators, specs, trades, setups, selectedTrad
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
 
-  // Bot trades as position boxes, for the trades on the loaded bars. During a replay only trades that have started
-  // are shown, and each box stops at the current bar so the outcome is not given away.
-  const shownDrawings = useMemo(() => {
+  // Bot trades as lines (entry, stop, target). During a replay only trades that have started are shown, and the lines
+  // stop at the current bar so the outcome is not given away.
+  const tradeLines = useMemo<TradeLine[]>(() => {
     const first = candles[0]?.time, last = candles[candles.length - 1]?.time;
-    if (first === undefined || last === undefined || positions.length === 0) return drawings;
-    const boxes: Drawing[] = positions.filter((t) => t.entryTime <= last && t.exitTime >= first).map((t) => ({
-      id: `trade-${t.id}`, color: "#e6eef6", width: 1, style: "solid", type: "position", side: t.side,
-      entry: { time: t.entryTime, price: t.entryPrice }, sl: t.sl, tp: t.tp ?? t.exitPrice, end: Math.min(t.exitTime, last),
-    }));
-    return [...boxes, ...drawings];
-  }, [positions, drawings, candles]);
-  const changeDrawing = (d: Drawing) => { if (!d.id.startsWith("trade-")) onChangeDrawing(d); };
-
+    if (first === undefined || last === undefined) return [];
+    return positions.filter((t) => t.entryTime <= last && t.exitTime >= first)
+      .map((t) => ({ id: t.id, from: t.entryTime, to: Math.min(t.exitTime, last), entry: t.entryPrice, sl: t.sl, tp: t.tp }));
+  }, [positions, candles]);
+  
   return (
     <>
       <div ref={box} className={`chart ${tool !== "cursor" ? "drawing" : ""}`} onPointerDown={() => { if (selectedDrawing) onSelectDrawing(null); }} />
       <div ref={newsLayer} className="news-layer" />
       <DrawingLayer chart={ready?.chart ?? null} series={ready?.series ?? null} candles={candles} barSeconds={barSeconds} tool={tool}
-        drawings={shownDrawings} selectedId={selectedDrawing} onSelect={onSelectDrawing} onCreate={onCreateDrawing} onChange={changeDrawing} orderLines={orderLines} onOrderLine={onOrderLine} {...(onReplayPick ? { onReplayPick } : {})} />
+        drawings={drawings} tradeLines={tradeLines} selectedId={selectedDrawing} onSelect={onSelectDrawing} onCreate={onCreateDrawing} onChange={onChangeDrawing} orderLines={orderLines} onOrderLine={onOrderLine} {...(onReplayPick ? { onReplayPick } : {})} />
       {tool !== "cursor" && (
         <div className="draw-hint">{tool === "replay" ? "Click a bar to start the replay from there" : tool === "long" || tool === "short" ? `Click the entry price for a ${tool} position` : tool === "hline" ? "Click a price to place a horizontal line" : "Click (or drag) from the start point to the end point"}<span>Esc to cancel</span></div>
       )}

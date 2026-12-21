@@ -341,7 +341,7 @@ export function App() {
                 positions={entries && entries.symbol === symbol ? entries.trades : []}
                 selectedTrade={selected} onNeedOlder={loadOlder} focus={focus} />}
           {entries && entries.symbol === symbol && (
-            <div className="entries-chip" title="Each bot trade drawn with the position tool: grey line = entry, red = stop, green = target. Hover a box for the numbers.">
+            <div className="entries-chip" title="Each bot trade as lines: grey = entry, red dashed = stop, green dashed = target, from entry to exit.">
               {entries.busy ? `Finding ${entries.botName} entries…` : `${entries.botName} entries · ${entries.trades.length} trades`}
               <button onClick={() => setEntries(null)} title="Remove from the chart">×</button>
             </div>
@@ -415,7 +415,7 @@ export function App() {
         </div>
       )}
       {showPicker && <IndicatorPicker onClose={() => setShowPicker(false)}
-        extras={[{ id: "pullback-5m", name: "ICY revised entries", short: "Positions", description: "Every ICY revised trade on this symbol drawn with the long/short position tool: entry, stop (red) and target (green). Uses the bot's current rules on the 5m; view on any timeframe." }]}
+        extras={[{ id: "pullback-5m", name: "ICY revised entries", short: "Positions", description: "Every ICY revised trade on this symbol as lines: entry (grey), stop (red) and target (green), from entry to exit. Uses the bot's current rules on the 5m; view on any timeframe." }]}
         onPickExtra={(id) => { setShowPicker(false); void showBotEntries(id); }}
         onPick={(e) => {
         const s = newSpec(e, specs);
