@@ -253,3 +253,4 @@ body.dragging-drawing, body.dragging-drawing * { cursor: grabbing !important; us
 .draw-layer, .draw-layer * { user-select: none; -webkit-user-select: none; touch-action: none; }
 .draw-layer text { pointer-events: none; }
 .chart-wrap, .chart-wrap * { user-select: none; -webkit-user-select: none; }
+.chart-wrap.layout-2v { grid-template: 1fr 1fr / 1fr; }

@@ -20,6 +20,8 @@ import { ImportDialog } from "./ImportDialog.js";
 
 const PAGE = 3000;
 
+type Layout = "1" | "2" | "2v" | "3" | "4";
+
 export function App() {
   const [symbols, setSymbols] = useState<SymbolEntry[]>([]);
   const [symbol, setSymbol] = useState<string>("");
@@ -40,7 +42,9 @@ export function App() {
   const [showAbout, setShowAbout] = useState(false);
   const [wide, setWide] = useState(false);
   const [sideOpen, setSideOpen] = useState(true);
-  const [layout, setLayout] = useState<1 | 2 | 3 | 4>(1);
+  const [layout, setLayout] = useState<Layout>(() => (localStorage.getItem("chartlab.layout") as Layout | null) ?? "1");
+  useEffect(() => { localStorage.setItem("chartlab.layout", layout); }, [layout]);
+  const paneCount = layout === "2v" ? 2 : Number(layout);
   // Page mode: only one day / week / month of bars is on the chart.
   const [page, setPage] = useState<{ start: number; unit: PageUnit } | null>(null);
   const [fitSeq, setFitSeq] = useState(0);
@@ -261,7 +265,7 @@ export function App() {
           showNews={showNews} onToggleNews={() => setShowNews(!showNews)} />
         <section className={`chart-wrap layout-${layout}`}>
           <div className="pane main-pane">
-          {layout > 1 && <div className="pane-head main-label" title="The top bar controls this chart">{symbol} {tf}</div>}
+          {paneCount > 1 && <div className="pane-head main-label" title="The top bar controls this chart">{symbol} {tf}</div>}
           {symbols.length === 0
             ? <div className="empty">No market data yet. Click <b>Import data</b> to load a CSV.</div>
             : <Chart onReplayPick={(t) => { setTool("cursor"); replay.start(t); }} fitSeq={page ? fitSeq : 0} resetKey={resetKey} candles={shownCandles} replaying={rp.active} orderLines={orderLines} onOrderLine={replay.moveLine} indicators={indicators} specs={visibleSpecs}
@@ -270,8 +274,8 @@ export function App() {
                 onChangeDrawing={(d) => setDrawings((ds) => ds.map((x) => (x.id === d.id ? d : x)))} trades={rp.active ? rp.trades : result && result.request.symbol === symbol && result.request.timeframe === tf ? result.trades : []}
                 selectedTrade={selected} onNeedOlder={loadOlder} focus={focus} />}
           {symbols.length > 0 && <div className="chart-corner">
-            <select className="layout-pick" value={layout} title="Chart windows" onChange={(e) => setLayout(Number(e.target.value) as 1 | 2 | 3 | 4)}>
-              <option value={1}>▢ 1 chart</option><option value={2}>◫ 2 charts</option><option value={3}>◫ 3 charts</option><option value={4}>⊞ 4 charts</option>
+            <select className="layout-pick" value={layout} title="Chart windows" onChange={(e) => setLayout(e.target.value as Layout)}>
+              <option value="1">▢ 1 chart</option><option value="2">◫ 2 side by side</option><option value="2v">⬒ 2 stacked</option><option value="3">◫ 3 charts</option><option value="4">⊞ 4 charts</option>
             </select>
             <button className={wide ? "on" : ""} title={wide ? "Show the side panels (W)" : "Widescreen: hide the side panels (W)"} onClick={() => setWide((w) => !w)}>
               <svg viewBox="0 0 24 24">{wide ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}</svg>
@@ -285,7 +289,7 @@ export function App() {
             loadCandles(t + TIMEFRAME_SECONDS[tf] * 200).then(() => setPendingStart(t)).catch((er: unknown) => setError(msg(er)));
           }} />}
           </div>
-          {symbols.length > 0 && Array.from({ length: layout - 1 }, (_, k) => {
+          {symbols.length > 0 && Array.from({ length: paneCount - 1 }, (_, k) => {
             const alt = symbols.filter((x) => x.symbol !== symbol);
             const sym = (k % 2 === 0 ? alt[0] : symbols.find((x) => x.symbol === symbol))?.symbol ?? symbol;
             const tfs: Timeframe[] = ["H4", "D1", "M15"];
