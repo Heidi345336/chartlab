@@ -26,6 +26,8 @@ interface Pending {
 interface OpenPos extends Position {
   entryIndex: number;
   risk: number;
+  /** The stop the trade opened with (sl may move later). */
+  sl0: number;
 }
 
 export interface EngineResult {
@@ -65,7 +67,7 @@ export function runBacktest(
     const r = pnl / pos.risk;
     trades.push({
       id: trades.length + 1, side: pos.side, entryTime: pos.entryTime, entryPrice: pos.entryPrice,
-      exitTime: time, exitPrice: price, sl: pos.sl, tp: pos.tp, exitReason: reason, r, pnl,
+      exitTime: time, exitPrice: price, sl: pos.sl0, tp: pos.tp, exitReason: reason, r, pnl,
       bars: index - pos.entryIndex + 1, ...(pos.tag !== undefined ? { tag: pos.tag } : {}),
     });
     eq += r;
@@ -85,7 +87,7 @@ export function runBacktest(
     if (req.tp !== undefined) tp = req.tp;
     else if (req.tpR !== undefined) tp = side === "long" ? fill + req.tpR * risk : fill - req.tpR * risk;
     pos = {
-      side, entryTime: c.time, entryPrice: fill, sl, tp, entryIndex: index, risk,
+      side, entryTime: c.time, entryPrice: fill, sl, sl0: sl, tp, entryIndex: index, risk,
       ...(req.tag !== undefined ? { tag: req.tag } : {}),
     };
     return true;
@@ -152,7 +154,7 @@ export function runBacktest(
     };
     const ctx: BotContext<Record<string, number>> = {
       inputs, index: i, candles, bar: c,
-      get position() { return pos ? { side: pos.side, entryTime: pos.entryTime, entryPrice: pos.entryPrice, sl: pos.sl, tp: pos.tp } : null; },
+      get position() { return pos ? { side: pos.side, entryTime: pos.entryTime, entryPrice: pos.entryPrice, sl: pos.sl, tp: pos.tp, ...(pos.tag !== undefined ? { tag: pos.tag } : {}) } : null; },
       get pendingOrders() { return pending.length; },
       ema: (p, back = 0) => get(series(`ema${p}`, () => ema(closes, p)), i - back),
       sma: (p, back = 0) => get(series(`sma${p}`, () => sma(closes, p)), i - back),
@@ -163,6 +165,7 @@ export function runBacktest(
       buy: place("long"),
       sell: place("short"),
       close: () => { closeRequested = true; },
+      moveStop: (p) => { if (pos && Number.isFinite(p) && (pos.side === "long" ? p < c.close : p > c.close)) pos.sl = p; },
       cancelPending: () => { pending = []; },
       note: (text, kind = "setup", price) => { if (setups.length < 20000) setups.push({ time: c.time, text, kind, ...(price !== undefined ? { price } : {}) }); },
     };

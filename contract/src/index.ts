@@ -90,6 +90,8 @@ export interface BotContext<I extends Record<string, number>> {
   buy(order: OrderRequest): void;
   sell(order: OrderRequest): void;
   close(): void;
+  /** Moves the open position's stop (break-even, trailing). Ignored if the price is on the wrong side of the last close. Applies from the next bar. */
+  moveStop(price: number): void;
   cancelPending(): void;
   /** Logs a setup step (shown on the chart and in the Setups list). kind: "setup" (default), "order" or "skip". */
   note(text: string, kind?: SetupKind, price?: number): void;
