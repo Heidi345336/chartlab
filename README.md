@@ -8,6 +8,7 @@ A free, open-source charting and backtesting tool: candle charts, indicators, an
 - **Chart:** candles from M1 to D1, with pan and zoom. Scrolling left loads older bars. Built on TradingView Lightweight Charts.
 - **Indicators:** EMA, SMA, Bollinger Bands, RSI and ATR, with adjustable settings.
 - **Backtester:** runs a bot bar by bar, with market, stop and limit orders, SL/TP, spread, commission and slippage.
+- **Save chart:** the button at the top right keeps your chart (symbol, timeframe, indicators and drawings) in your own browser, so it opens the same way next time. Each person's chart stays on their own computer.
 - **Results:** trades, win rate, net R, profit factor, max drawdown, worst losing streak, R per trade, average hold, net R without the top 10 trades, and a per-year breakdown. Click a trade to see it on the chart.
 
 ## Getting data in

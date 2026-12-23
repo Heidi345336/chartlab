@@ -69,6 +69,10 @@ th, td { padding: 3px 8px; border-bottom: 1px solid #1c1f26; white-space: nowrap
 .brand-logo img { height: 18px; width: auto; }
 .about-btn { background: transparent; border-color: transparent; color: #7d8390; }
 .modal a { color: #4f8cff; }
+.modal h4 { margin: 14px 0 6px; }
+.modal p { line-height: 1.45; }
+.save-btn { background: #4f8cff; border-color: #4f8cff; color: #fff; }
+.save-btn.done { background: #26a69a; border-color: #26a69a; }
 /* ---- left rail (Power BI style) ---- */
 .rail { width: 48px; flex-shrink: 0; border-right: 1px solid #23262f; background: #12151b; display: flex; flex-direction: column; padding: 6px 4px; gap: 2px; overflow-y: auto; transition: width .15s; }
 .rail.wide { width: 190px; }

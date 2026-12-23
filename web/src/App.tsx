@@ -20,19 +20,22 @@ import { BacktestPanel } from "./BacktestPanel.js";
 import { Results } from "./Results.js";
 import { PaneToggle } from "./PaneToggle.js";
 import { ImportDialog } from "./ImportDialog.js";
+import { loadChartProfile, saveChartProfile } from "./local/chartProfile.js";
 
 const PAGE = 3000;
 
 type Layout = "1" | "2" | "2v" | "3" | "4";
+/** The chart this person saved in this browser, read once when the app opens. */
+const savedProfile = loadChartProfile();
 
 export function App() {
   const [symbols, setSymbols] = useState<SymbolEntry[]>([]);
-  const [symbol, setSymbol] = useState<string>("");
-  const [tf, setTf] = useState<Timeframe>("H1");
+  const [symbol, setSymbol] = useState<string>(savedProfile?.symbol ?? "");
+  const [tf, setTf] = useState<Timeframe>(savedProfile?.tf ?? "H1");
   const [candles, setCandles] = useState<Candle[]>([]);
   const [resetKey, setResetKey] = useState(0);
   const [hasMore, setHasMore] = useState(false);
-  const [specs, setSpecs] = useState<IndicatorSpec[]>([
+  const [specs, setSpecs] = useState<IndicatorSpec[]>(savedProfile?.specs ?? [
     { id: "ema20", kind: "EMA", period: 20, color: "#f0b90b" },
     { id: "ema50", kind: "EMA", period: 50, color: "#4f8cff" },
   ]);
@@ -60,9 +63,9 @@ export function App() {
   const toggleFull = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen(); };
   const [showPicker, setShowPicker] = useState(false);
   const [selectedSpec, setSelectedSpec] = useState<string | null>(null);
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [hidden, setHidden] = useState<Set<string>>(new Set(savedProfile?.hidden ?? []));
   const [tool, setTool] = useState<Tool>("cursor");
-  const [drawingsBySymbol, setDrawingsBySymbol] = useState<Record<string, Drawing[]>>({});
+  const [drawingsBySymbol, setDrawingsBySymbol] = useState<Record<string, Drawing[]>>(savedProfile?.drawingsBySymbol ?? {});
   const [railWide, setRailWide] = useState(true);
   const [resultsOpen, setResultsOpen] = useState(true);
   const [botInfo, setBotInfo] = useState<BotInfo | undefined>(undefined);
@@ -71,7 +74,20 @@ export function App() {
   const [ruleTicks, setRuleTicks] = useState<ReadonlySet<number>>(new Set());
   const [gotoDate, setGotoDate] = useState("");
   const [news, setNews] = useState<NewsEvent[]>([]);
-  const [showNews, setShowNews] = useState(true);
+  const [showNews, setShowNews] = useState(savedProfile?.showNews ?? true);
+  // "Save chart": keeps this chart (symbol, timeframe, indicators, drawings) in this browser for the next visit.
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const saveChart = () => {
+    try {
+      saveChartProfile({ symbol, tf, specs, hidden: [...hidden], drawingsBySymbol, showNews, saved: Date.now() });
+      setSavedAt(Date.now());
+    } catch { setError("Could not save the chart: this browser's storage is full or blocked."); }
+  };
+  useEffect(() => {
+    if (savedAt === null) return;
+    const t = window.setTimeout(() => setSavedAt(null), 2000);
+    return () => window.clearTimeout(t);
+  }, [savedAt]);
   // "Bot entries" indicator: a bot's trades on this symbol, drawn with the position tool.
   const [entries, setEntries] = useState<{ symbol: string; botName: string; trades: Trade[]; busy: boolean } | null>(null);
   const loadingOlder = useRef(false);
@@ -319,6 +335,10 @@ export function App() {
         <span className="spacer" />
         <button className="about-btn" onClick={() => setShowAbout(true)}>About</button>
         <button onClick={() => setShowImport(true)}>Import data</button>
+        <button className={`save-btn ${savedAt !== null ? "done" : ""}`} disabled={!symbol} onClick={saveChart}
+          title="Save this chart in this browser: symbol, timeframe, indicators and drawings. It opens the same way next time. Nothing is sent anywhere.">
+          {savedAt !== null ? "✓ Saved" : "Save chart"}
+        </button>
       </header>
 
       {error && <div className="error" onClick={() => setError(null)}>{error} <span>(click to close)</span></div>}
@@ -410,7 +430,11 @@ export function App() {
         <div className="modal-bg" onClick={() => setShowAbout(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h3>ChartLab</h3>
-            <p>A free charting and backtesting tool by <a href="https://www.pueanalytics.com" target="_blank" rel="noreferrer">PUE Analytics</a>.</p>
+            <p>A free charting and backtesting tool by <a href="https://www.pueanalytics.com" target="_blank" rel="noreferrer">Pue Analytics</a>.</p>
+            <h4>About Pue Analytics</h4>
+            <p>Pue Analytics makes reporting software that anyone can use. You connect the database you already have, drag the fields you want to see, and share a live report: dashboards, tables, maps and printed pages, all in the browser. Your data stays in your own database.</p>
+            <p>ChartLab is the first of our free tools for traders. We will be releasing more free trading tools for the public.</p>
+            <p className="hint">Your saved chart, imported data and bots are kept in your own browser. Click <b>Save chart</b> (top right) to keep your chart for next time.</p>
             <p className="hint">Open-source components: chart drawing uses the Lightweight Charts™ library by <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView</a> (Apache 2.0).</p>
             <div className="row"><button onClick={() => setShowAbout(false)}>Close</button></div>
           </div>
