@@ -1,3 +1,4 @@
+import { ChartGuard } from "./ChartGuard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TIMEFRAME_SECONDS, type NewsEvent, type BacktestResult, type BotInfo, type Candle, type IndicatorResult, type IndicatorSpec, type Timeframe, type Trade } from "@chartlab/contract";
 import { api, type SymbolEntry } from "./api.js";
@@ -84,7 +85,8 @@ export function App() {
   const replayCosts = lastClose < 20 ? { spread: 0.0001, commission: 0.00007 } : { spread: lastClose < 500 ? 0.02 : 0.2, commission: lastClose < 500 ? 0.01 : 0.06 };
   const loadNewer = useCallback(() => {
     const last = candles[candles.length - 1];
-    if (!last || loadingOlder.current) return;
+    // Page mode shows one page only: replay stops at its end rather than adding the bars after it.
+    if (!last || loadingOlder.current || pageOn.current) return;
     loadingOlder.current = true;
     api.candles(symbol, tf, PAGE, last.time + PAGE * TIMEFRAME_SECONDS[tf])
       .then((r) => setCandles((cur) => { const end = cur[cur.length - 1]?.time ?? 0; const add = r.candles.filter((c) => c.time > end); return add.length ? [...cur, ...add] : cur; }))
@@ -333,13 +335,13 @@ export function App() {
           {paneCount > 1 && <div className="pane-head main-label" title="The top bar controls this chart">{symbol} {tf}</div>}
           {symbols.length === 0
             ? <div className="empty">No market data yet. Click <b>Import data</b> to load a CSV.</div>
-            : <Chart onReplayPick={(t) => { setTool("cursor"); replay.start(t); }} fitSeq={page ? fitSeq : 0} resetKey={resetKey} candles={shownCandles} replaying={rp.active} orderLines={orderLines} onOrderLine={replay.moveLine} indicators={indicators} specs={visibleSpecs}
+            : <ChartGuard label={`${symbol} ${tf}`} resetKey={`${symbol}|${tf}|${resetKey}`}><Chart onReplayPick={(t) => { setTool("cursor"); replay.start(t); }} fitSeq={page ? fitSeq : 0} resetKey={resetKey} candles={shownCandles} replaying={rp.active} orderLines={orderLines} onOrderLine={replay.moveLine} indicators={indicators} specs={visibleSpecs}
                 news={news} tool={tool} drawings={drawings} barSeconds={TIMEFRAME_SECONDS[tf]} selectedDrawing={selDrawing} onSelectDrawing={(id) => { setSelDrawing(id); if (id) setSelectedSpec(null); }}
                 onCreateDrawing={(d) => { setDrawings((ds) => [...ds, d]); setTool("cursor"); setSelDrawing(d.id); setSelectedSpec(null); }}
                 onChangeDrawing={(d) => setDrawings((ds) => ds.map((x) => (x.id === d.id ? d : x)))} trades={rp.active ? rp.trades : result && result.request.symbol === symbol && result.request.timeframe === tf ? result.trades : []}
                 setups={!rp.active && result && result.request.symbol === symbol && result.request.timeframe === tf ? result.setups ?? [] : []}
                 positions={entries && entries.symbol === symbol ? entries.trades : []}
-                selectedTrade={selected} onNeedOlder={loadOlder} focus={focus} />}
+                selectedTrade={selected} onNeedOlder={loadOlder} focus={focus} /></ChartGuard>}
           {entries && entries.symbol === symbol && (
             <div className="entries-chip" title="Each bot trade as lines: grey = entry, red dashed = stop, green dashed = target, from entry to exit.">
               {entries.busy ? `Finding ${entries.botName} entries…` : `${entries.botName} entries · ${entries.trades.length} trades`}

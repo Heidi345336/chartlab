@@ -1,3 +1,4 @@
+import { ChartGuard } from "./ChartGuard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TIMEFRAME_SECONDS, type Candle, type IndicatorResult, type IndicatorSpec, type NewsEvent, type Timeframe } from "@chartlab/contract";
 import { api, type SymbolEntry } from "./api.js";
@@ -24,6 +25,8 @@ export function MiniPane({ symbols, initialSymbol, initialTf, specs, showNews, p
   const [news, setNews] = useState<NewsEvent[]>([]);
   const loading = useRef(false);
   const indSeq = useRef(0);
+  /** Only the newest candle request may set the bars (an older, slower answer must not overwrite it). */
+  const loadSeq = useRef(0);
   const current = symbols.find((s) => s.symbol === symbol);
 
   useEffect(() => { if (current && !current.timeframes.includes(tf)) setTf(current.timeframes[0] ?? "H1"); }, [current, tf]);
@@ -34,12 +37,17 @@ export function MiniPane({ symbols, initialSymbol, initialTf, specs, showNews, p
     if (page) {
       const end = pageEndOf(page.start, page.unit, (t, u) => bucketStart(t, u));
       const limit = Math.ceil((end - page.start) / TIMEFRAME_SECONDS[tf]) + 10;
+      const seq = ++loadSeq.current;
       api.candles(symbol, tf, limit, end - 1).then((r) => {
+        if (seq !== loadSeq.current) return;
         setResetKey((k) => k + 1); setCandles(r.candles.filter((c) => c.time >= page.start && c.time < end)); setHasMore(false); setFitSeq((n) => n + 1);
       }).catch(none);
       return;
     }
-    api.candles(symbol, tf, PAGE).then((r) => { setResetKey((k) => k + 1); setCandles(r.candles); setHasMore(r.hasMore); }).catch(none);
+    // In a replay, load the bars around the replay time, not the latest ones.
+    const seq = ++loadSeq.current;
+    const to = replayEnd !== null ? replayEnd + TIMEFRAME_SECONDS[tf] * 500 : undefined;
+    api.candles(symbol, tf, PAGE, to).then((r) => { if (seq !== loadSeq.current) return; setResetKey((k) => k + 1); setCandles(r.candles); setHasMore(r.hasMore); }).catch(none);
   }, [symbol, tf, page?.start, page?.unit]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const last = candles[candles.length - 1];
@@ -66,7 +74,8 @@ export function MiniPane({ symbols, initialSymbol, initialTf, specs, showNews, p
     if (!replayActive || replayEnd === null || page) return;
     const first = candles[0], last = candles[candles.length - 1];
     if (first && last && replayEnd >= first.time && replayEnd <= last.time + TIMEFRAME_SECONDS[tf]) return;
-    api.candles(symbol, tf, PAGE, replayEnd + TIMEFRAME_SECONDS[tf] * 500).then((r) => { setResetKey((k) => k + 1); setCandles(r.candles); setHasMore(r.hasMore); }).catch(none);
+    const seq = ++loadSeq.current;
+    api.candles(symbol, tf, PAGE, replayEnd + TIMEFRAME_SECONDS[tf] * 500).then((r) => { if (seq !== loadSeq.current) return; setResetKey((k) => k + 1); setCandles(r.candles); setHasMore(r.hasMore); }).catch(none);
   }, [replayActive, replayEnd === null ? 0 : Math.floor(replayEnd / 86400), symbol, tf]); // eslint-disable-line react-hooks/exhaustive-deps
   // Starting or stopping a replay re-centres this chart on the latest visible bar.
   useEffect(() => { setResetKey((k) => k + 1); }, [replayActive]);
@@ -79,9 +88,9 @@ export function MiniPane({ symbols, initialSymbol, initialTf, specs, showNews, p
         <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>{symbols.map((s) => <option key={s.symbol}>{s.symbol}</option>)}</select>
         <select value={tf} onChange={(e) => setTf(e.target.value as Timeframe)}>{(current?.timeframes ?? []).map((t) => <option key={t}>{t}</option>)}</select>
       </div>
-      <Chart candles={shown} replaying={replayActive} indicators={indicators} specs={specs} trades={[]} selectedTrade={null} onNeedOlder={older} focus={null}
+      <ChartGuard label={`${symbol} ${tf}`} resetKey={`${symbol}|${tf}|${resetKey}`}><Chart candles={shown} replaying={replayActive} indicators={indicators} specs={specs} trades={[]} selectedTrade={null} onNeedOlder={older} focus={null}
         tool="cursor" drawings={[]} onCreateDrawing={none} onChangeDrawing={none} selectedDrawing={null} onSelectDrawing={none}
-        barSeconds={TIMEFRAME_SECONDS[tf]} news={news} fitSeq={page ? fitSeq : 0} resetKey={resetKey} />
+        barSeconds={TIMEFRAME_SECONDS[tf]} news={news} fitSeq={page ? fitSeq : 0} resetKey={resetKey} /></ChartGuard>
     </div>
   );
 }

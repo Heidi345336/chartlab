@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, LineSeries, LineStyle, LineType,
-  type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time, type UTCTimestamp,
+  type IChartApi, type IPriceLine, type MouseEventParams, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time, type UTCTimestamp,
 } from "lightweight-charts";
 import type { Candle, IndicatorResult, IndicatorSpec, NewsEvent, Trade, SetupNote } from "@chartlab/contract";
 import type { Tool } from "./ToolRail.js";
@@ -192,7 +192,13 @@ export function Chart({ candles, indicators, specs, trades, setups, selectedTrad
     const appended = prevFirst !== null && newFirst === prevFirst && lastTime.current !== null && (candles[candles.length - 1]?.time ?? 0) > lastTime.current;
     const fresh = resetKey !== lastReset.current;
     lastReset.current = resetKey;
-    if (!fresh && prevFirst !== null && range) { if (prepended || !appended || !replaying) chart.timeScale().setVisibleRange(range); }
+    if (!fresh && prevFirst !== null && range && candles.length) {
+      // The old view can fall outside the new bars (e.g. a teach jump); the chart library throws then, so start fresh instead.
+      if (prepended || !appended || !replaying) {
+        try { chart.timeScale().setVisibleRange(range); }
+        catch { chart.timeScale().setVisibleLogicalRange({ from: candles.length - 150, to: candles.length + 5 }); }
+      }
+    }
     else if (candles.length) {
       // New symbol, timeframe or jump: show the latest bars and fit prices again.
       chart.priceScale("right").applyOptions({ autoScale: true });
@@ -256,6 +262,23 @@ export function Chart({ candles, indicators, specs, trades, setups, selectedTrad
     marks.sort((a, b) => (a.time as number) - (b.time as number));
     m.setMarkers(marks);
   }, [trades, setups, candles]);
+
+  // Hovering a bar with setup notes shows them in full (the markers only fit a short label).
+  const [noteTip, setNoteTip] = useState<{ x: number; y: number; lines: string[] } | null>(null);
+  const tipRef = useRef({ setups, barSeconds, last: 0 });
+  tipRef.current = { setups, barSeconds, last: candles[candles.length - 1]?.time ?? 0 };
+  useEffect(() => {
+    const chart = ready?.chart;
+    if (!chart) return;
+    const onMove = (p: MouseEventParams<Time>) => {
+      const { setups: notes, barSeconds: sec, last } = tipRef.current;
+      const t = typeof p.time === "number" ? p.time : null;
+      const here = t === null || !p.point || t > last ? [] : (notes ?? []).filter((s) => s.time >= t && s.time < t + sec);
+      setNoteTip(here.length && p.point ? { x: p.point.x, y: p.point.y, lines: here.map((s) => s.text) } : null);
+    };
+    chart.subscribeCrosshairMove(onMove);
+    return () => chart.unsubscribeCrosshairMove(onMove);
+  }, [ready]);
 
   // Entry / SL / TP lines for the selected trade.
   useEffect(() => {
@@ -321,6 +344,7 @@ export function Chart({ candles, indicators, specs, trades, setups, selectedTrad
     <>
       <div ref={box} className={`chart ${tool !== "cursor" ? "drawing" : ""}`} onPointerDown={() => { if (selectedDrawing) onSelectDrawing(null); }} />
       <div ref={newsLayer} className="news-layer" />
+      {noteTip && <div className="note-tip" style={{ left: noteTip.x + 14, top: Math.max(4, noteTip.y - 10) }}>{noteTip.lines.map((l, i) => <div key={i}>{l}</div>)}</div>}
       <DrawingLayer chart={ready?.chart ?? null} series={ready?.series ?? null} candles={candles} barSeconds={barSeconds} tool={tool}
         drawings={drawings} tradeLines={tradeLines} selectedId={selectedDrawing} onSelect={onSelectDrawing} onCreate={onCreateDrawing} onChange={onChangeDrawing} orderLines={orderLines} onOrderLine={onOrderLine} {...(onReplayPick ? { onReplayPick } : {})} />
       {tool !== "cursor" && (

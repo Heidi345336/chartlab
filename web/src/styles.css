@@ -297,3 +297,11 @@ body.dragging-drawing, body.dragging-drawing * { cursor: grabbing !important; us
   background: rgba(30, 34, 45, .92); border: 1px solid #2a2e39; border-radius: 6px; color: #d1d4dc; font-size: 12px; }
 .entries-chip button { background: none; border: none; color: #9aa0ac; font-size: 16px; line-height: 1; cursor: pointer; padding: 0 4px; }
 .entries-chip button:hover { color: #fff; }
+
+.chart-guard { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 16px; color: #e6e9ef; font-size: 13px; }
+.chart-guard span { color: #8b93a5; }
+
+
+.note-tip { position: absolute; z-index: 6; max-width: 340px; padding: 6px 9px; background: #1b1f27; border: 1px solid #343a46; border-radius: 6px; color: #e6e9ef; font-size: 12px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+.note-tip div + div { margin-top: 4px; }
+

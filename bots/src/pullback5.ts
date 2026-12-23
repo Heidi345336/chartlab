@@ -49,7 +49,7 @@ export const pullback5 = defineBot({
     "No new trades on a Friday, and any open trade is closed Friday 21:00 (no weekend holds).",
     "Any timeframe falling out of line cancels the order or drops the setup.",
   ],
-  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 0, moveType: 2, entryEma: 20, armClose: 0, tpLevel: 1, minLevelR: 1.5, awayAtr: 0.5, goneR: 2, need4h: 0, h4Bars: 3, near4hR: 0, near4hTpR: 0, setups: 2, aTpR: 10, use15: 1, side1h: 0, side4h: 0, noFriday: 1, friCloseHour: 21, stopMode: 0, boxBars: 24, stopSkip: 1, sideOr1h: 1, bigAligned: 0, recross: 0, sideBig: 1, skip50: 0, goneReset: 1, stopLock: 1, maxStopAtr: 4, firstTouch: 1, awayMode: 0, cross4Bars: 0, h4Arm: 0, beR: 2, beLock: 0, trail: 3, exitAll: 0 },
+  inputs: { fast: 20, slow: 50, pivot: 3, armBars: 144, orderBars: 144, atrPeriod: 14, minStopAtr: 1, stopBufAtr: 0.1, lookback: 150, tpR: 10, oneAWeek: 0, moveType: 2, entryEma: 20, armClose: 0, tpLevel: 1, minLevelR: 1.5, awayAtr: 0.5, goneR: 2, need4h: 0, h4Bars: 3, near4hR: 0, near4hTpR: 0, setups: 2, aTpR: 10, use15: 1, side1h: 0, side4h: 0, noFriday: 1, friCloseHour: 21, stopMode: 0, boxBars: 24, stopSkip: 1, sideOr1h: 1, bigAligned: 0, recross: 0, sideBig: 1, skip50: 0, goneReset: 1, stopLock: 1, maxStopAtr: 4, firstTouch: 1, awayMode: 0, cross4Bars: 0, h4Arm: 0, beR: 2, beLock: 0, trail: 3, exitAll: 0, scanOnly: 0 },
   onBar(ctx) {
     const p = ctx.inputs, cs = ctx.candles, i = ctx.index, bar = ctx.bar;
     const sec = chartSeconds(cs, i);
@@ -101,6 +101,9 @@ export const pullback5 = defineBot({
     const when = new Date(bar.time * 1000), dow = when.getUTCDay(), hour = when.getUTCHours();
     if (ctx.position && p.friCloseHour > 0 && dow === 5 && hour >= p.friCloseHour) { ctx.close(); ctx.note("Friday evening - position closed before the weekend", "skip"); }
     const pos = ctx.position;
+    // scanOnly 1 (teach mode's setup finder): close every trade at once, so setups that form while a real trade
+    // would still be open are found too. Results of this run mean nothing; only the entries are used.
+    if (pos && p.scanOnly) { ctx.close(); st.phase = 0; return; }
     if (pos) {
       if (st.phase !== 0) { st.tradedWeek = serverWeek(pos.entryTime); st.phase = 0; }
       if (st.posAt !== pos.entryTime) { st.posAt = pos.entryTime; st.risk0 = Math.abs(pos.entryPrice - pos.sl); st.be = false; }

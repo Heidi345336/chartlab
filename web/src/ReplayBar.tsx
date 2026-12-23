@@ -47,7 +47,7 @@ export function ReplayBar({ r, time, onRestart, onRepick, target, onTarget, char
           {JUMPS.map((j) => <option key={j.sec} value={j.sec}>+{j.label}</option>)}
         </select>
         <select value={s.speed} onChange={(e) => r.setSpeed(Number(e.target.value))} title="Bars per second">
-          {[1, 2, 5, 10, 20].map((v) => <option key={v} value={v}>{v}x</option>)}
+          {[0.25, 0.5, 1, 2, 5, 10, 20].map((v) => <option key={v} value={v}>{v === 0.25 ? "¼" : v === 0.5 ? "½" : v}x</option>)}
         </select>
         <span className="rp-sep" />
         {s.pos
